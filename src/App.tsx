@@ -1,5 +1,6 @@
 import { useEffect, lazy, Suspense } from "react";
 import { AppProvider, useApp } from "@/contexts/AppContext";
+import { PromoSoal } from "@/components/promo/PromoSoal";
 import { licenseService } from "@/services/license.service";
 import { teacherRepo } from "@/repositories/dexie/teacher.repo";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -182,6 +183,7 @@ function AppContent() {
       {setupSelesai && <Footer />}
       <BottomNav />
       <InstallPrompt />
+      {setupSelesai && <PromoSoal />}
       {trialJustEnded && (
         <TrialEndedModal onLihatPaket={() => setActivePage(PageName.UPGRADE)} />
       )}
