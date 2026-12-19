@@ -50,6 +50,6 @@ export const resolveLogo = (url?: string | null) =>
   !url || url === LEGACY_DEFAULT_LOGO || /^\/icons\/py-\d+-v\d+\.png$/.test(url) ? DEFAULT_LOGO : url;
 
 export const MAIN_SITE_URL = "https://bantuguruyuk.web.id";
-export const WA_ADMIN = "6285600410357";
+export const WA_ADMIN = "6285701005745";
 /** Tampilan nomor WA admin (ikut diganti bersama WA_ADMIN). */
-export const WA_ADMIN_TAMPIL = "0856 0041 0357";
+export const WA_ADMIN_TAMPIL = "0857 0100 5745";
