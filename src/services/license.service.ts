@@ -104,16 +104,6 @@ export const licenseService = {
     return { ok: true, tier: data.tier as Tier, tanggalBerakhir: data.tanggalBerakhir };
   },
 
-  async validateKode(email: string, kode: string): Promise<ActivationResult> {
-    if (!email || !email.includes("@")) {
-      return { success: false, message: "Email tidak valid" };
-    }
-    if (!kode || kode.trim().length < 4) {
-      return { success: false, message: "Kode lisensi tidak valid" };
-    }
-    return { success: true, message: "Kode valid" };
-  },
-
   /** Angka program affiliate (publik): komisi, bonus hari, minimal tarik. */
   async getAffiliateInfo(): Promise<AffiliateInfo | null> {
     try {

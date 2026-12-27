@@ -7,18 +7,6 @@ export const classroomRepo = {
     return db.classrooms.filter((c) => c.statusAktif === true).toArray();
   },
 
-  async countActive(): Promise<number> {
-    return db.classrooms.filter((c) => c.statusAktif === true).count();
-  },
-
-  async getById(id: number): Promise<Classroom | undefined> {
-    if (!id || typeof id !== 'number') {
-      console.warn('getById: invalid id', { id });
-      return undefined;
-    }
-    return db.classrooms.get(id);
-  },
-
   async save(classroom: Classroom): Promise<number> {
     const result = await db.classrooms.put(classroom);
     triggerAutoSync();

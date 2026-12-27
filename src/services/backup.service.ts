@@ -1,5 +1,5 @@
 import { db } from "@/repositories/dexie/db";
-import { timestamp } from "@/lib/utils";
+import { timestamp, todayStr } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 
 export interface BackupData {
@@ -76,7 +76,7 @@ export async function createBackup(): Promise<Blob> {
 export function downloadBackup(blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const date = new Date().toISOString().slice(0, 10);
+  const date = todayStr();
   a.href = url;
   a.download = `backup_presensi_${date}.json`;
   a.click();

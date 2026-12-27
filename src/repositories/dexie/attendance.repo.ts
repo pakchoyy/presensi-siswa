@@ -137,14 +137,6 @@ export const attendanceRepo = {
     }
   },
 
-  async getAllSessionsForClass(kelasId: number): Promise<AttendanceSession[]> {
-    if (!kelasId || typeof kelasId !== 'number') {
-      console.warn('getAllSessionsForClass: invalid kelasId', { kelasId });
-      return [];
-    }
-    return db.attendanceSessions.where("kelasId").equals(kelasId).toArray();
-  },
-
   // Gabungkan SEMUA sesi duplikat (kelas+tanggal yang sama) di seluruh database.
   // Dipakai sekali saat aplikasi dibuka untuk memperbaiki data lama dari sesi
   // dobel hasil buka dari 2 perangkat. Mengembalikan jumlah tanggal yang diperbaiki.
@@ -187,12 +179,6 @@ export const attendanceRepo = {
       .toArray();
   },
 
-  async getAllRecordsForClass(kelasId: number): Promise<AttendanceRecord[]> {
-    const sessions = await this.getAllSessionsForClass(kelasId);
-    const sesiIds = sessions.map((s) => s.id).filter(id => id != null && !isNaN(id));
-    if (sesiIds.length === 0) return [];
-    return db.attendanceRecords.where("sesiId").anyOf(sesiIds).toArray();
-  },
 };
 
 export function buildDefaultRecords(

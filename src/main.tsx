@@ -31,3 +31,10 @@ setTimeout(() => {
     setTimeout(() => ls.remove(), 400);
   }
 }, 600);
+
+// Mode offline (lihat vite.config.ts). Didaftarkan setelah halaman selesai dimuat.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("[SW] gagal daftar:", err));
+  });
+}

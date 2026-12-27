@@ -7,11 +7,11 @@ import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/components/shared/Toast";
 import { connectDevice } from "@/services/device-connect.service";
 import { Tier } from "@/types/enums";
+import { todayStr } from "@/lib/utils";
 
 /** Dipasang wizard saat setup selesai: buka dialog simpan ke cloud sekali. */
 export const CLOUD_PROMPT_KEY = "bgy_cloud_prompt_now";
 const NUDGE_KEY = "bgy_cloud_nudge_hidden";
-const today = () => new Date().toISOString().slice(0, 10);
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 /**
@@ -24,7 +24,7 @@ export function CloudVerifyBanner() {
   const { cloudEmail, needsVerify, refreshCloudUser } = useCloudAuth();
   const { teacher, tier } = useApp();
   const { toast } = useToast();
-  const [hidden, setHidden] = useState(() => read(NUDGE_KEY) === today());
+  const [hidden, setHidden] = useState(() => read(NUDGE_KEY) === todayStr());
   const [open, setOpen] = useState(() => {
     if (!read(CLOUD_PROMPT_KEY)) return false;
     try { localStorage.removeItem(CLOUD_PROMPT_KEY); } catch { /* abaikan */ }
@@ -36,7 +36,7 @@ export function CloudVerifyBanner() {
   if (!(needsVerify && cloudEmail) && !belumCloud) return null;
 
   const tutup = () => {
-    try { localStorage.setItem(NUDGE_KEY, today()); } catch { /* abaikan */ }
+    try { localStorage.setItem(NUDGE_KEY, todayStr()); } catch { /* abaikan */ }
     setHidden(true);
   };
 

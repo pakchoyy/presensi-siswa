@@ -92,20 +92,6 @@ export const attendanceService = {
     return record;
   },
 
-  async hitungRekap(kelasId: number) {
-    const records = await attendanceRepo.getAllRecordsForClass(kelasId);
-    const ringkasan: Record<number, Record<string, number>> = {};
-
-    for (const r of records) {
-      if (!ringkasan[r.siswaId]) {
-        ringkasan[r.siswaId] = { H: 0, S: 0, I: 0, A: 0, T: 0 };
-      }
-      ringkasan[r.siswaId][r.status]++;
-    }
-
-    return ringkasan;
-  },
-
   async hitungRekapRentang(kelasId: number, startDate: string, endDate: string) {
     if (!kelasId || !startDate || !endDate || typeof kelasId !== 'number') {
       console.warn('hitungRekapRentang: invalid params', { kelasId, startDate, endDate });

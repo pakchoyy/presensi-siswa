@@ -15,14 +15,6 @@ export const studentRepo = {
       .sortBy("nama");
   },
 
-  async getById(id: number): Promise<Student | undefined> {
-    if (!id || typeof id !== 'number') {
-      console.warn('getById: invalid id', { id });
-      return undefined;
-    }
-    return db.students.get(id);
-  },
-
   async save(student: Student): Promise<number> {
     const result = await db.students.put(student);
     triggerAutoSync();

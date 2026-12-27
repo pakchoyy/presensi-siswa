@@ -5,7 +5,6 @@ import { useCloudRealtime } from "./useCloudRealtime";
 import { useApp } from "@/contexts/AppContext";
 import { canUse } from "@/lib/features";
 
-const LAST_SYNC_KEY = "presensi_last_sync";
 const POLL_INTERVAL = 5 * 60 * 1000; // 5 menit (hemat kuota, cukup untuk kerja aktif)
 
 export function useAutoSync() {
@@ -13,21 +12,14 @@ export function useAutoSync() {
   // Masa coba habis tanpa berlangganan: berhenti sinkron (data di HP tetap aman).
   const { tier } = useApp();
   const isCloudConnected = terhubung && canUse("cloud_sync", tier);
-  const { sync, isSyncing, lastSync } = useSyncDebounce(cloudEmail);
+  const sync = useSyncDebounce(cloudEmail);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const useRealtime = !!(cloudUser?.id && isCloudConnected);
-  const { connected: realtimeConnected } = useCloudRealtime(
+  useCloudRealtime(
     cloudUser?.id || null,
     useRealtime
   );
-
-  useEffect(() => {
-    if (lastSync > 0) {
-      localStorage.setItem(LAST_SYNC_KEY, lastSync.toString());
-      window.dispatchEvent(new Event("storage"));
-    }
-  }, [lastSync]);
 
   // Sync awal sekali saat app dibuka / cloud pertama terhubung
   useEffect(() => {
@@ -77,7 +69,7 @@ export function useAutoSync() {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
       if (pollTimer) clearInterval(pollTimer);
     };
-  }, [cloudEmail, isCloudConnected, sync, realtimeConnected]);
+  }, [cloudEmail, isCloudConnected, sync]);
 }
 
 export function triggerAutoSync() {

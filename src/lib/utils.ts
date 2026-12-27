@@ -1,13 +1,11 @@
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
+/** YYYY-MM-DD menurut jam perangkat. Jangan pakai toISOString: itu UTC, jadi sebelum 07.00 WIB masih tanggal kemarin. */
+function tanggalLokal(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function todayStr(): string {
-  const d = new Date();
-  return d.toISOString().slice(0, 10);
+  return tanggalLokal(new Date());
 }
 
 export function formatTanggalPendek(iso: string): string {
@@ -38,8 +36,12 @@ export function timestamp(): number {
   return Date.now();
 }
 
+let idTerakhir = 0;
+
+/** Id unik dan selalu naik. Jarak minimal 1000 antar-id, jadi pemanggil dalam loop boleh menambah indeks (+ i). */
 export function generateId(): number {
-  return Date.now() + Math.floor(Math.random() * 1000);
+  idTerakhir = Math.max(idTerakhir + 1000, Date.now() * 1000 + Math.floor(Math.random() * 1000));
+  return idTerakhir;
 }
 
 // Hash 64-bit ke integer 53-bit yang aman (cyrb53 adaptation).
@@ -69,15 +71,8 @@ export function recordIdFrom(sesiId: number, siswaId: number): number {
 export function addDays(dateStr: string, days: number): string {
   const d = new Date(dateStr + "T00:00:00");
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return tanggalLokal(d);
 }
-
-export function getMonthLabel(iso: string): string {
-  const d = new Date(iso + "T00:00:00");
-  return d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-}
-
-const DAY_LABELS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
 export function getActiveDays(teacher?: { hariAktifMode?: string; hariAktifCustom?: string }): number[] {
   const stored = localStorage.getItem("bgy_hari_aktif");
@@ -93,31 +88,4 @@ export function getActiveDays(teacher?: { hariAktifMode?: string; hariAktifCusto
 
 export function isDayActive(day: number, teacher?: { hariAktifMode?: string; hariAktifCustom?: string }): boolean {
   return getActiveDays(teacher).includes(day);
-}
-
-export function getHariAktifLabel(teacher?: { hariAktifMode?: string; hariAktifCustom?: string }): string {
-  const mode = teacher?.hariAktifMode || localStorage.getItem("bgy_hari_aktif") || "Senin-Sabtu";
-  if (mode !== "Kustom") {
-    if (mode === "Senin-Jumat") return "Senin - Jumat";
-    if (mode === "Senin-Sabtu") return "Senin - Sabtu";
-    return mode;
-  }
-  const days = getActiveDays(teacher);
-  if (days.length === 7) return "Setiap hari";
-  return days.map((d) => DAY_LABELS[d]).join(", ");
-}
-
-export function getMonthsInRange(start: string, end: string): string[] {
-  const months: string[] = [];
-  const startDate = new Date(start + "T00:00:00");
-  const endDate = new Date(end + "T00:00:00");
-  const current = new Date(startDate.getFullYear(), startDate.getMonth(), 1);
-
-  while (current <= endDate) {
-    months.push(
-      current.toLocaleDateString("id-ID", { month: "long", year: "numeric" })
-    );
-    current.setMonth(current.getMonth() + 1);
-  }
-  return months;
 }

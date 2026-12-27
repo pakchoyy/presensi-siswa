@@ -147,8 +147,8 @@ export const syncService = {
         return 0;
       }
 
+      const now = Date.now(); // sebelum data dibaca, supaya perubahan selama upload ikut sinkron berikutnya
       const allData = await Promise.all(SYNC_TABLES.map(t => db.table(t).toArray()));
-      const now = Date.now();
 
       let totalUploaded = 0;
       let lastError: string | null = null;
@@ -226,7 +226,7 @@ export const syncService = {
       // downloadAll/incrementalSync dengan guard "data masih ada di cloud?"
       // supaya data yang di-create-ulang tidak ikut terhapus di device lain.
 
-      saveLastSyncTimestamp(Date.now());
+      saveLastSyncTimestamp(now);
       saveSyncLog({ at: Date.now(), action: "upload", ok: totalUploaded > 0 && !lastError, uploaded: totalUploaded, error: lastError || undefined, detail });
 
       return totalUploaded;
@@ -242,6 +242,7 @@ export const syncService = {
       const userId = await getUserIdByEmail(email);
       if (!userId) return 0;
 
+      const mulai = Date.now();
       let count = 0;
       const detail: Record<string, number> = {};
 
@@ -304,7 +305,7 @@ export const syncService = {
         window.dispatchEvent(new Event("data-changed"));
       }
 
-      saveLastSyncTimestamp(Date.now());
+      saveLastSyncTimestamp(mulai);
       saveSyncLog({ at: Date.now(), action: "download", ok: count > 0, downloaded: count, detail });
 
       return count;
@@ -498,7 +499,8 @@ export const syncService = {
       // Gagal sebagian: biarkan tombstone & cap waktu lama supaya semuanya dicoba lagi.
       // `now` = waktu MULAI sync, jadi perubahan selama sync tetap ikut sync berikutnya.
       if (!lastError) {
-        await db.tombstones.clear();
+        // Hanya yang sudah terkirim; penghapusan yang dicatat selama sinkron tetap menunggu giliran.
+        await db.tombstones.bulkDelete(localTombstones.map((t) => t.id!));
         saveLastSyncTimestamp(now);
       }
       saveSyncLog({ at: now, action: "sync", ok: !lastError, uploaded, downloaded, error: lastError || undefined });
@@ -516,9 +518,10 @@ export const syncService = {
   },
 
   async fullSync(email: string): Promise<{ uploaded: number; downloaded: number }> {
+    const mulai = Date.now();
     const uploaded = await this.initialUpload(email);
     const downloaded = await this.downloadAll(email);
-    saveLastSyncTimestamp(Date.now());
+    saveLastSyncTimestamp(mulai);
     return { uploaded, downloaded };
   },
 

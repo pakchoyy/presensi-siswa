@@ -11,10 +11,6 @@ export function getWali(kelasId: number): WaliKelas {
   return { nama: "", wa: "" };
 }
 
-export function setWali(kelasId: number, w: WaliKelas) {
-  try { localStorage.setItem(key(kelasId), JSON.stringify(w)); } catch { /* abaikan */ }
-}
-
 /** Nomor WA ke format wa.me: 08xx / +62 8xx / 62 8xx menjadi 628xx; kosong bila tidak masuk akal. */
 export function waNomor(raw: string): string {
   let n = raw.replace(/\D/g, "");

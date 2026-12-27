@@ -17,6 +17,7 @@ import { Info, ChevronDown, Plus, CalendarRange, Search, X, TrendingUp, QrCode }
 const QrScanner = lazy(() => import("./QrScanner").then((m) => ({ default: m.QrScanner })));
 import { isQrActive, isPjjActive, isKelasLocked, QR_MODE_EVENT } from "@/lib/features";
 import { Lock, AlertTriangle } from "lucide-react";
+import { STATUS_LABEL } from "@/lib/constants";
 import { getAttention } from "@/lib/attention";
 import { Tier } from "@/types/enums";
 import { AnnouncementCard } from "@/components/shared/AnnouncementCard";
@@ -250,42 +251,41 @@ export function PresensiPage() {
     loadRekapAjaran();
   }, [loadRekapAjaran]);
 
+  /** Tampilan berubah dulu, lalu disimpan. Kalau gagal, status siswa itu dikembalikan. */
+  const simpanStatus = async (siswaId: number, status: AttendanceStatus, catatan?: string): Promise<boolean> => {
+    if (!sessionId) return false;
+    const sebelum = records.get(siswaId);
+    const baru: AttendanceRecord = {
+      // Id deterministik, sama dengan yang dipakai ubahStatus saat disimpan
+      id: sebelum?.id ?? recordIdFrom(sessionId, siswaId),
+      sesiId: sessionId,
+      siswaId,
+      status,
+      catatan,
+      diubahPada: Date.now(),
+    };
+    setRecords((prev) => new Map(prev).set(siswaId, baru));
+    try {
+      await attendanceService.ubahStatus(sessionId, siswaId, status, catatan);
+      return true;
+    } catch (error) {
+      console.error("simpanStatus gagal:", error);
+      setRecords((prev) => {
+        if (prev.get(siswaId) !== baru) return prev; // sudah diubah lagi atau pindah tanggal
+        const next = new Map(prev);
+        if (sebelum) next.set(siswaId, sebelum);
+        else next.delete(siswaId);
+        return next;
+      });
+      toast("Status gagal disimpan, coba lagi", "error");
+      return false;
+    }
+  };
+
   const handleSelectStatus = async (status: AttendanceStatus, catatan?: string) => {
     if (!selectedStudent || !sessionId || kelasLocked) return;
-
-    await attendanceService.ubahStatus(
-      sessionId,
-      selectedStudent.id,
-      status,
-      catatan
-    );
-
     setSelectedStudent(null);
-
-    const updatedRecords = new Map(records);
-    const existing = updatedRecords.get(selectedStudent.id);
-    if (existing) {
-      updatedRecords.set(selectedStudent.id, { ...existing, status });
-    } else {
-      updatedRecords.set(selectedStudent.id, {
-        // Id deterministik, sama dengan yang dipakai ubahStatus saat disimpan
-        id: recordIdFrom(sessionId, selectedStudent.id),
-        sesiId: sessionId,
-        siswaId: selectedStudent.id,
-        status,
-        diubahPada: Date.now(),
-      });
-    }
-    setRecords(updatedRecords);
-
-    const labelMap: Record<string, string> = {
-      H: "Hadir",
-      S: "Sakit",
-      I: "Izin",
-      A: "Alpha",
-      T: "Terlambat",
-    };
-    toast(`Status disimpan — ${labelMap[status]}`);
+    if (await simpanStatus(selectedStudent.id, status, catatan)) toast(`Status disimpan — ${STATUS_LABEL[status]}`);
   };
 
   const getStatus = (siswaId: number): AttendanceStatus | undefined => {
@@ -304,25 +304,17 @@ export function PresensiPage() {
       setLastScanned({ nama: "Siswa tidak ditemukan", status: "QR tidak cocok dengan kelas ini" });
       return;
     }
-    const labelMap: Record<string, string> = { H: "Hadir", S: "Sakit", I: "Izin", A: "Alpha", T: "Terlambat" };
     const status = (pickedStatus as AttendanceStatus) || AttendanceStatus.HADIR;
-    const existing = records.get(student.id)?.status;
+    const tercatat = records.get(student.id);
+    const existing = tercatat?.status;
     if (existing && !pickedStatus) {
-      setLastScanned({ nama: student.nama, status: `Sudah tercatat: ${labelMap[existing]}` });
+      setLastScanned({ nama: student.nama, status: `Sudah tercatat: ${STATUS_LABEL[existing]}` });
       return;
     }
-    // Optimistic UI — update state dulu, simpan ke DB di background
-    const updatedRecords = new Map(records);
-    updatedRecords.set(student.id, {
-      id: recordIdFrom(sessionId, student.id),
-      sesiId: sessionId,
-      siswaId: student.id,
-      status,
-      diubahPada: Date.now(),
+    setLastScanned({ nama: student.nama, status: `${STATUS_LABEL[status]} ✓` });
+    simpanStatus(student.id, status, tercatat?.catatan).then((ok) => {
+      if (!ok) setLastScanned({ nama: student.nama, status: "Gagal disimpan, scan ulang" });
     });
-    setRecords(updatedRecords);
-    setLastScanned({ nama: student.nama, status: `${labelMap[status]} ✓` });
-    attendanceService.ubahStatus(sessionId, student.id, status).catch(() => { /* ignore */ });
   };
 
   // Filter siswa untuk pencarian

@@ -18,7 +18,6 @@ import type { ImportResult } from "@/services/import.service";
 import { Tier, PageName } from "@/types/enums";
 import { LIMITS, canUse } from "@/lib/features";
 import { UpgradePrompt } from "@/components/pro/UpgradePrompt";
-import { getCache, setCache, clearCache } from "@/lib/cache";
 
 function formatKelasLabel(namaKelas: string): string {
   if (namaKelas.toLowerCase().startsWith("kelas")) {
@@ -109,19 +108,8 @@ export function SiswaPage() {
 
   useEffect(() => { loadCounts(); }, [loadCounts]);
 
-  const loadStudents = useCallback(async (kelasId: number, forceReload = false) => {
-    const cacheKey = `students_${kelasId}`;
-    if (!forceReload) {
-      const cached = getCache<Student[]>(cacheKey);
-      if (cached) {
-        setStudents(cached);
-        return;
-      }
-    }
-
-    const data = await studentRepo.getByClass(kelasId);
-    setStudents(data);
-    setCache(cacheKey, data);
+  const loadStudents = useCallback(async (kelasId: number) => {
+    setStudents(await studentRepo.getByClass(kelasId));
   }, []);
 
   useEffect(() => {
@@ -219,8 +207,7 @@ export function SiswaPage() {
       await studentRepo.addOrRestore(s);
       setModalNama("");
       setShowModal(false);
-      clearCache(`students_${targetKelas.id}`);
-      await loadStudents(targetKelas.id, true);
+      await loadStudents(targetKelas.id);
       await loadCounts();
       toast("Siswa berhasil ditambahkan");
     } catch (error) {
@@ -301,8 +288,7 @@ export function SiswaPage() {
     }
 
     await loadCounts();
-    clearCache(`students_${targetKelas.id}`);
-    await loadStudents(targetKelas.id, true);
+    await loadStudents(targetKelas.id);
 
     toast(`✅ Import selesai: ${diperbarui} diperbarui, ${ditambah} ditambah${dilewati ? `, ${dilewati} dilewati (batas paket)` : ""}`);
     if (dilewati > 0) {
@@ -332,8 +318,7 @@ export function SiswaPage() {
       
       await studentRepo.save(updated);
       setEditTarget(null);
-      clearCache(`students_${editTarget.kelasId}`);
-      await loadStudents(editTarget.kelasId, true);
+      await loadStudents(editTarget.kelasId);
       toast("✅ Data siswa diperbarui");
     } catch (error) {
       toast("❌ Gagal mengupdate siswa");
@@ -351,8 +336,7 @@ export function SiswaPage() {
       await studentRepo.softDelete(deleteTarget.id);
       const kelasId = deleteTarget.kelasId;
       setDeleteTarget(null);
-      clearCache(`students_${kelasId}`);
-      await loadStudents(kelasId, true);
+      await loadStudents(kelasId);
       await loadCounts();
       toast("Siswa dihapus");
     } catch (error) {
@@ -523,8 +507,7 @@ export function SiswaPage() {
         links.push({ nama: s.nama, token, url: `${origin}/s/${token}` });
       }
       // refresh local
-      clearCache(`students_${targetKelas.id}`);
-      await loadStudents(targetKelas.id, true);
+      await loadStudents(targetKelas.id);
       triggerAutoSync();
       // push token ke cloud segera (biar link langsung valid, tidak nunggu debounce 2 menit)
       if (teacher?.email) {
@@ -565,8 +548,7 @@ export function SiswaPage() {
       }
 
       // 3. Refresh local & push ke cloud supaya link langsung valid
-      clearCache(`students_${targetKelas.id}`);
-      await loadStudents(targetKelas.id, true);
+      await loadStudents(targetKelas.id);
       triggerAutoSync();
       if (teacher?.email) {
         syncService.initialUpload(teacher.email).catch(() => {});

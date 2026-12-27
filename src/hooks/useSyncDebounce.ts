@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useRef, useCallback } from "react";
 import { syncService } from "@/services/sync.service";
 import { useToast } from "@/components/shared/Toast";
 
@@ -11,18 +11,20 @@ function dispatchSyncEvent(type: "sync-start" | "sync-end") {
 }
 
 export function useSyncDebounce(email: string | null) {
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [lastSync, setLastSync] = useState(0);
   const { toast } = useToast();
 
   const lastSyncRef = useRef(0);
   const retryCount = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
   const pendingRef = useRef(false);
+  const ulangRef = useRef(false); // ada perubahan masuk selagi sinkron berjalan
 
   const doSync = useCallback(async (force = false) => {
     if (!email) return;
-    if (pendingRef.current || isSyncing) return;
+    if (pendingRef.current) {
+      if (force) ulangRef.current = true;
+      return;
+    }
 
     const now = Date.now();
 
@@ -31,16 +33,15 @@ export function useSyncDebounce(email: string | null) {
     }
 
     pendingRef.current = true;
-    setIsSyncing(true);
     dispatchSyncEvent("sync-start");
 
     try {
       const result = await syncService.incrementalSync(email);
       // Gagal (mis. belum verifikasi email) jangan dicatat sebagai "tersinkron".
       if (!result.ok) throw new Error("sync gagal");
-      const ts = Date.now();
-      lastSyncRef.current = ts;
-      setLastSync(ts);
+      // Cap waktu "presensi_last_sync" ditulis incrementalSync (waktu MULAI); jangan ditimpa di sini.
+      lastSyncRef.current = Date.now();
+      window.dispatchEvent(new Event("storage"));
       retryCount.current = 0;
     } catch {
       retryCount.current++;
@@ -49,14 +50,14 @@ export function useSyncDebounce(email: string | null) {
       toast("⚠️ Sinkronisasi gagal — dicoba lagi otomatis", "error");
     } finally {
       pendingRef.current = false;
-      setIsSyncing(false);
       dispatchSyncEvent("sync-end");
+      if (ulangRef.current) {
+        ulangRef.current = false;
+        // Kalau gagal, percobaan ulang sudah dijadwalkan di atas.
+        if (retryCount.current === 0) void doSync(true);
+      }
     }
-  }, [email, isSyncing, toast]);
+  }, [email, toast]);
 
-  const resetDebounce = useCallback(() => {
-    lastSyncRef.current = 0;
-  }, []);
-
-  return { sync: doSync, isSyncing, lastSync, resetDebounce };
+  return doSync;
 }

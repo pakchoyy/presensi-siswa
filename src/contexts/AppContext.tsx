@@ -6,15 +6,13 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import type { School, Teacher, Classroom, Student } from "@/types/entities";
+import type { School, Teacher, Classroom } from "@/types/entities";
 import { PageName } from "@/types/enums";
 import { schoolRepo } from "@/repositories/dexie/school.repo";
 import { teacherRepo } from "@/repositories/dexie/teacher.repo";
 import { classroomRepo } from "@/repositories/dexie/classroom.repo";
-import { studentRepo } from "@/repositories/dexie/student.repo";
 import { setupService } from "@/services/setup.service";
 import { licenseService } from "@/services/license.service";
-import { useAuth } from "@/contexts/AuthContext";
 import { Tier } from "@/types/enums";
 import { todayStr } from "@/lib/utils";
 import { effectiveTier } from "@/lib/features";
@@ -37,7 +35,6 @@ interface AppContextType extends AppState {
   setActiveClassroom: (cls: Classroom | null) => void;
   toggleDarkMode: () => void;
   refreshClassrooms: () => Promise<void>;
-  refreshStudents: (classroomId: number) => Promise<Student[]>;
   refreshTeacher: () => Promise<void>;
   /** Tier untuk fitur (PRO selama masa coba). */
   tier: Tier;
@@ -48,7 +45,6 @@ interface AppContextType extends AppState {
 const AppContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const { token } = useAuth();
   const [state, setState] = useState<AppState>({
     setupSelesai: false,
     school: null,
@@ -85,7 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     init();
-  }, [token]);
+  }, []);
 
   useEffect(() => {
     if (state.darkMode) {
@@ -127,15 +123,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  const refreshStudents = useCallback(async (classroomId: number) => {
-    // Validate classroomId before using in Dexie query
-    if (!classroomId || typeof classroomId !== 'number') {
-      console.warn('refreshStudents: invalid classroomId', { classroomId });
-      return [];
-    }
-    return studentRepo.getByClass(classroomId);
-  }, []);
-
   const refreshTeacher = useCallback(async () => {
     const teacher = await teacherRepo.get();
     if (teacher) {
@@ -156,7 +143,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setActiveClassroom,
         toggleDarkMode,
         refreshClassrooms,
-        refreshStudents,
         refreshTeacher,
       }}
     >

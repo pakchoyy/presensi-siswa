@@ -10,17 +10,6 @@ export const tombstoneRepo = {
     });
   },
 
-  async addMany(items: { entityType: string; localId: number }[]): Promise<void> {
-    if (items.length === 0) return;
-    await db.tombstones.bulkAdd(
-      items.map((i) => ({
-        entityType: i.entityType,
-        localId: i.localId,
-        deletedAt: Date.now(),
-      }))
-    );
-  },
-
   async getAll(): Promise<Tombstone[]> {
     return db.tombstones.toArray();
   },

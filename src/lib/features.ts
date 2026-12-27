@@ -82,11 +82,6 @@ export function trialDaysRemaining(): number {
   return Math.max(baseTrialDaysRemaining(), bonusDaysRemaining());
 }
 
-export function isTrialExpired(tier: Tier | undefined | null): boolean {
-  if (tier && tier !== Tier.FREE) return false;
-  return trialDaysRemaining() <= 0;
-}
-
 export function limitsFor(tier: Tier | undefined | null) {
   return LIMITS[tier || Tier.FREE];
 }

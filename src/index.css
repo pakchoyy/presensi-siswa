@@ -3,7 +3,6 @@
 @tailwind utilities;
 
 :root {
-  --grad: linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f);
   --bg: #f0f4f8;
   --card-bg: #ffffff;
   --text: #1e293b;
@@ -12,7 +11,6 @@
   --input-bg: #f8fafc;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.13);
-  --radius: 12px;
   --hadir: #16a34a;
   --hadir-bg: #dcfce7;
   --sakit: #b45309;
@@ -86,17 +84,6 @@ body {
 ::-webkit-scrollbar {
   width: 0;
   height: 0;
-}
-
-/* Smooth page transitions */
-.page-enter {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.page-enter-active {
-  opacity: 1;
-  transform: translateY(0);
-  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 /* ══ TICKER MARQUEE (adopsi dari indexkatrol.html) ══ */
