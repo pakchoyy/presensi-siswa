@@ -1,6 +1,5 @@
-import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
-import { syncService } from "@/services/sync.service";
 
 interface CloudUser {
   id: string;
@@ -40,26 +39,24 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
-    return stored.trim();
+    return stored.toLowerCase().trim();
   });
 
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [loading, setLoading] = useState(false);
   const [needsVerify, setNeedsVerify] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const prevConnected = useRef(false);
 
   useEffect(() => {
     if (!cloudEmail) return;
 
     const fetchUser = async () => {
       setLoading(true);
-      const normalizedEmail = cloudEmail.toLowerCase().trim();
 
       // Data cloud hanya bisa dibaca dengan sesi login (kode OTP) untuk email yang sama.
       const { data: sess } = await supabase.auth.getSession();
       const authUser = sess.session?.user;
-      if (!authUser || authUser.email?.toLowerCase() !== normalizedEmail) {
+      if (!authUser || authUser.email?.toLowerCase() !== cloudEmail) {
         setCloudUser(null);
         setNeedsVerify(true);
         setLoading(false);
@@ -86,20 +83,6 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
     fetchUser();
   }, [cloudEmail, refreshKey]);
 
-  useEffect(() => {
-    const isConnected = !!cloudUser;
-    if (isConnected && !prevConnected.current && cloudEmail) {
-      const normalized = cloudEmail.toLowerCase().trim();
-      if (normalized !== cloudEmail) {
-        localStorage.setItem(CLOUD_EMAIL_KEY, normalized);
-        setCloudEmailState(normalized);
-      } else {
-        syncService.syncAll(cloudEmail).catch(() => {});
-      }
-    }
-    prevConnected.current = isConnected;
-  }, [cloudUser, cloudEmail]);
-
   // Login lewat link di email (alternatif kode) → muat ulang status cloud.
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
@@ -109,8 +92,9 @@ export function CloudAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setCloudEmail = (email: string) => {
-    localStorage.setItem(CLOUD_EMAIL_KEY, email);
-    setCloudEmailState(email);
+    const normal = email.toLowerCase().trim();
+    localStorage.setItem(CLOUD_EMAIL_KEY, normal);
+    setCloudEmailState(normal);
   };
 
   const clearCloudEmail = () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useCloudAuth } from "@/contexts/CloudAuthContext";
 import { useSyncDebounce } from "./useSyncDebounce";
 import { useCloudRealtime } from "./useCloudRealtime";
+import { syncService } from "@/services/sync.service";
 import { useApp } from "@/contexts/AppContext";
 import { canUse } from "@/lib/features";
 
@@ -24,8 +25,9 @@ export function useAutoSync() {
   // Sync awal sekali saat app dibuka / cloud pertama terhubung
   useEffect(() => {
     if (!isCloudConnected || !cloudEmail) return;
-    const t = setTimeout(() => sync(true), 3000);
-    return () => clearTimeout(t);
+    let batal = false;
+    syncService.siapkanSesi(cloudEmail).then(() => { if (!batal) sync(true); });
+    return () => { batal = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudEmail, isCloudConnected]);
 
@@ -37,13 +39,9 @@ export function useAutoSync() {
       syncTimerRef.current = setTimeout(() => sync(true), 2000);
     };
 
-    const handleDataChange = () => {
-      // Perubahan yang datang dari realtime cloud tidak perlu di-upload ulang
-      if ((window as any).__realtimeDirty) {
-        (window as any).__realtimeDirty = false;
-        return;
-      }
-      triggerSync();
+    const handleDataChange = (e: Event) => {
+      // Perubahan yang datang dari cloud tidak perlu di-upload ulang
+      if (!(e as CustomEvent).detail?.dariCloud) triggerSync();
     };
 
     window.addEventListener("data-changed", handleDataChange);

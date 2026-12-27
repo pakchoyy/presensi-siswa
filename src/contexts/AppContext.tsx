@@ -15,6 +15,7 @@ import { setupService } from "@/services/setup.service";
 import { licenseService } from "@/services/license.service";
 import { Tier } from "@/types/enums";
 import { todayStr } from "@/lib/utils";
+import { tutupLayarPembuka } from "@/lib/layar-pembuka";
 import { effectiveTier } from "@/lib/features";
 
 interface AppState {
@@ -91,6 +92,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     localStorage.setItem("bgy_presensi_dark", state.darkMode ? "1" : "0");
   }, [state.darkMode]);
+
+  useEffect(() => {
+    if (!state.loading) tutupLayarPembuka();
+  }, [state.loading]);
 
   const setActivePage = useCallback((page: PageName) => {
     setState((prev) => ({ ...prev, activePage: page }));

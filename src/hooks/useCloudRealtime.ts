@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { db } from "@/repositories/dexie/db";
-import { convertCloudToLocal } from "@/services/sync.service";
+import { convertCloudToLocal, kabariDataCloud } from "@/services/sync.service";
 
 const CLOUD_TO_LOCAL: Record<string, string> = {
   cloud_schools: "schools",
@@ -19,6 +19,8 @@ const CLOUD_TABLES = Object.keys(CLOUD_TO_LOCAL);
 export function useCloudRealtime(userId: string | null, enabled: boolean) {
   const [connected, setConnected] = useState(false);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const tabelBerubah = useRef(new Set<string>());
+  const timerKabar = useRef<ReturnType<typeof setTimeout>>();
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
   const userIdRef = useRef(userId);
@@ -64,10 +66,13 @@ export function useCloudRealtime(userId: string | null, enabled: boolean) {
         }
       }
 
-      // Tandai bahwa perubahan ini datang dari cloud, agar tidak di-upload ulang
-      (window as any).__realtimeDirty = true;
-      window.dispatchEvent(new Event("data-changed"));
-      window.dispatchEvent(new CustomEvent("realtime-update", { detail: { table: localTable } }));
+      // Satu kelas absen bersamaan = puluhan event: kumpulkan, lalu kabari sekali.
+      tabelBerubah.current.add(localTable);
+      clearTimeout(timerKabar.current);
+      timerKabar.current = setTimeout(() => {
+        kabariDataCloud([...tabelBerubah.current]);
+        tabelBerubah.current.clear();
+      }, 300);
     } catch (err) {
       console.error(`[Realtime] Error handling ${eventType} on ${tableName}:`, err);
     }

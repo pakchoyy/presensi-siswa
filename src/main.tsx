@@ -13,6 +13,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { StorageGuard } from "./components/shared/StorageGuard";
+import { tutupLayarPembuka } from "./lib/layar-pembuka";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -22,15 +23,17 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   </React.StrictMode>
 );
 
-// Remove loading screen
-setTimeout(() => {
-  const ls = document.getElementById("loadingScreen");
-  if (ls) {
-    ls.style.opacity = "0";
-    ls.style.transition = "opacity 0.4s";
-    setTimeout(() => ls.remove(), 400);
-  }
-}, 600);
+// Biasanya ditutup begitu data siap (AppContext); ini jaring pengaman kalau database macet.
+setTimeout(tutupLayarPembuka, 4000);
+
+// Setelah ada versi baru, potongan kode lama hilang dari server: muat ulang sekali untuk ambil yang baru.
+window.addEventListener("vite:preloadError", (e) => {
+  const KEY = "bgy_reload_versi";
+  if (!navigator.onLine || Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 30_000) return;
+  e.preventDefault();
+  sessionStorage.setItem(KEY, String(Date.now()));
+  window.location.reload();
+});
 
 // Mode offline (lihat vite.config.ts). Didaftarkan setelah halaman selesai dimuat.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

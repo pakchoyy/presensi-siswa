@@ -127,7 +127,9 @@ export function PresensiPage() {
     loadLiburKalender();
   }, [loadLiburKalender]);
 
+  const nomorMuat = useRef(0);
   const loadData = useCallback(async (silent = false) => {
+    const nomor = ++nomorMuat.current; // hasil muat tanggal/kelas lama diabaikan
     if (!activeClassroom || isLibur || diLuarPeriode) {
       setLoading(false);
       setDataReady(true);
@@ -147,6 +149,7 @@ export function PresensiPage() {
         studentRepo.getByClass(activeClassroom.id),
         attendanceService.bukaSesiPresensi(activeClassroom.id, tanggalAktif),
       ]);
+      if (nomor !== nomorMuat.current) return;
 
       setStudents(siswa);
       setSessionId(result.session.id);
@@ -158,10 +161,12 @@ export function PresensiPage() {
       setRecords(map);
     } catch (error) {
       console.error('loadData failed:', error);
-      toast('Gagal memuat data presensi');
+      if (nomor === nomorMuat.current) toast('Gagal memuat data presensi');
     } finally {
-      setLoading(false);
-      setDataReady(true);
+      if (nomor === nomorMuat.current) {
+        setLoading(false);
+        setDataReady(true);
+      }
     }
   }, [activeClassroom, tanggalAktif, isLibur, diLuarPeriode, toast]);
 
@@ -172,18 +177,14 @@ export function PresensiPage() {
   const kelasLocked = isKelasLocked(activeClassroom?.id, classrooms, tier);
 
   useEffect(() => {
-    const handleRealtimeUpdate = (e: Event) => {
+    const onDataCloud = (e: Event) => {
       const detail = (e as CustomEvent).detail;
-      if (detail?.table && ["attendanceSessions", "attendanceRecords"].includes(detail.table)) {
+      if (detail?.dariCloud && detail.tables.some((t: string) => ["attendanceSessions", "attendanceRecords", "students"].includes(t))) {
         loadData(true);
       }
     };
-    window.addEventListener("realtime-update", handleRealtimeUpdate);
-    window.addEventListener("data-changed", handleRealtimeUpdate as EventListener);
-    return () => {
-      window.removeEventListener("realtime-update", handleRealtimeUpdate);
-      window.removeEventListener("data-changed", handleRealtimeUpdate as EventListener);
-    };
+    window.addEventListener("data-changed", onDataCloud);
+    return () => window.removeEventListener("data-changed", onDataCloud);
   }, [loadData]);
 
   // untuk kelas mandiri: polling 10 detik sebagai fallback kalau realtime belum aktif
@@ -238,11 +239,8 @@ export function PresensiPage() {
     const range = semesterOnly
       ? getRekapRange(ay.tanggalMulai, ay.tanggalSelesai, ay.semesterAktif)
       : { start: ay.tanggalMulai, end: ay.tanggalSelesai < today ? ay.tanggalSelesai : today };
-    const [data, totalHari] = await Promise.all([
-      attendanceService.hitungRekapRentang(activeClassroom.id, range.start, range.end),
-      attendanceService.hitungHariSekolah(activeClassroom.id, range.start, range.end),
-    ]);
-    setRekapAjaran(data);
+    const { rekap, totalHari } = await attendanceService.hitungRekap(activeClassroom.id, range.start, range.end);
+    setRekapAjaran(rekap);
     setTotalHariAjaran(totalHari);
     setLoadingRekap(false);
   }, [activeClassroom, semesterOnly, getRekapRange]);
@@ -334,11 +332,9 @@ export function PresensiPage() {
       const e1 = todayStr();
       const s2 = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-01`;
       const e2 = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-${pad(new Date(prev.getFullYear(), prev.getMonth() + 1, 0).getDate())}`;
-      const [r1, h1, r2, h2] = await Promise.all([
-        attendanceService.hitungRekapRentang(activeClassroom.id, s1, e1),
-        attendanceService.hitungHariSekolah(activeClassroom.id, s1, e1),
-        attendanceService.hitungRekapRentang(activeClassroom.id, s2, e2),
-        attendanceService.hitungHariSekolah(activeClassroom.id, s2, e2),
+      const [{ rekap: r1, totalHari: h1 }, { rekap: r2, totalHari: h2 }] = await Promise.all([
+        attendanceService.hitungRekap(activeClassroom.id, s1, e1),
+        attendanceService.hitungRekap(activeClassroom.id, s2, e2),
       ]);
       const sumH = (r: Record<number, Record<string, number>>) => {
         let H = 0;
@@ -440,11 +436,13 @@ export function PresensiPage() {
           </div>
         )}
 
+        {/* Ganti tanggal/kelas: isi lama tetap tampil redup sampai data baru siap, supaya halaman tidak melompat */}
+        <div className={loading ? "opacity-50 pointer-events-none" : undefined} aria-busy={loading}>
         <div className="mb-3">
           <RingkasanBar counts={counts} />
         </div>
 
-        {activeClassroom && !isLibur && !diLuarPeriode && !loading && students.length > 0 && (
+        {activeClassroom && !isLibur && !diLuarPeriode && students.length > 0 && (
           <LaporWali
             kelas={activeClassroom}
             namaKelas={/^kelas/i.test(activeClassroom.nama) ? activeClassroom.nama : `Kelas ${activeClassroom.nama}`}
@@ -464,7 +462,7 @@ export function PresensiPage() {
         )}
 
         {/* QR mode help banner — one-time hint */}
-        {activeClassroom && !isLibur && !diLuarPeriode && !loading && students.length > 0 && isQrActive(tier) && localStorage.getItem("bgy_qr_hint_seen") !== "1" && (
+        {activeClassroom && !isLibur && !diLuarPeriode && students.length > 0 && isQrActive(tier) && localStorage.getItem("bgy_qr_hint_seen") !== "1" && (
           <div className="bg-[rgba(14,165,160,0.08)] border border-[#0ea5a0]/30 rounded-xl p-3 mb-3 flex items-start gap-2">
             <QrCode size={16} className="text-[#0ea5a0] flex-shrink-0 mt-[2px]" />
             <div className="flex-1 text-[0.72rem] text-[var(--text)] leading-relaxed">
@@ -485,7 +483,7 @@ export function PresensiPage() {
         )}
 
         {/* PJJ mode help banner — one-time hint */}
-        {activeClassroom && !isLibur && !diLuarPeriode && !loading && students.length > 0 && isPjjActive(tier) && localStorage.getItem("bgy_pjj_hint_seen") !== "1" && (
+        {activeClassroom && !isLibur && !diLuarPeriode && students.length > 0 && isPjjActive(tier) && localStorage.getItem("bgy_pjj_hint_seen") !== "1" && (
           <div className="bg-[rgba(139,92,246,0.08)] border border-[#8b5cf6]/30 rounded-xl p-3 mb-3 flex items-start gap-2">
             <div className="flex-shrink-0 mt-[2px] text-[#8b5cf6]">💻</div>
             <div className="flex-1 text-[0.72rem] text-[var(--text)] leading-relaxed">
@@ -636,7 +634,7 @@ export function PresensiPage() {
           </div>
         )}
 
-        {!isLibur && !loading && students.length > 0 && (
+        {!isLibur && students.length > 0 && (
           <div className="bg-[var(--card-bg)] border border-[var(--border)] rounded-xl p-3 mb-3">
             {!tipSeen && (
               <div className="flex items-start gap-2 text-[0.7rem] text-[var(--text-light)] mb-2 pb-2 border-b border-[var(--border)]">
@@ -683,7 +681,7 @@ export function PresensiPage() {
               }
             </div>
           </div>
-        ) : loading ? (
+        ) : loading && students.length === 0 ? (
           <div className="text-center py-[30px] text-[var(--text-light)] text-[0.8rem]">
             <div className="inline-block w-8 h-8 border-[3px] border-[var(--border)] border-t-[#0ea5a0] rounded-full animate-spin mb-2" />
             <div>Memuat...</div>
@@ -733,6 +731,8 @@ export function PresensiPage() {
             )}
           </>
         )}
+
+        </div>
 
         <StatusSheet
           isOpen={!!selectedStudent}

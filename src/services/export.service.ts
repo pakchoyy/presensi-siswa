@@ -1,6 +1,4 @@
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
+import type { jsPDF } from "jspdf";
 import type { School, Teacher, Classroom, Student } from "@/types/entities";
 import { STATUS_LABEL } from "@/lib/constants";
 
@@ -70,6 +68,7 @@ function buildKop(doc: jsPDF, ctx: ExportContext) {
 }
 
 export async function exportPDF(ctx: ExportContext) {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const startY = buildKop(doc, ctx);
 
@@ -128,6 +127,7 @@ export async function exportPDF(ctx: ExportContext) {
 }
 
 export async function exportExcel(ctx: ExportContext) {
+  const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
 
   const header = ["Nama Siswa", "Hadir", "Sakit", "Izin", "Alpha", "Terlambat", "% Hadir"];

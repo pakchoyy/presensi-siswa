@@ -92,73 +92,29 @@ export const attendanceService = {
     return record;
   },
 
-  async hitungRekapRentang(kelasId: number, startDate: string, endDate: string) {
-    if (!kelasId || !startDate || !endDate || typeof kelasId !== 'number') {
-      console.warn('hitungRekapRentang: invalid params', { kelasId, startDate, endDate });
-      return {};
-    }
-    const sessions = await attendanceRepo.getSessionsInRange(kelasId, startDate, endDate);
-    const sesiIds = sessions.map((s) => s.id);
-    if (sesiIds.length === 0) {
-      return {};
-    }
+  /** Rekap per siswa dan jumlah hari sekolah pada rentang tanggal (hari libur tidak dihitung). */
+  async hitungRekap(
+    kelasId: number,
+    startDate: string,
+    endDate: string
+  ): Promise<{ rekap: Record<number, Record<string, number>>; totalHari: number }> {
+    const [sessions, libur] = await Promise.all([
+      attendanceRepo.getSessionsInRange(kelasId, startDate, endDate),
+      db.calendarEntries
+        .where("tanggal")
+        .between(startDate, endDate, true, true)
+        .filter((e) => e.jenis === CalendarEntryType.HARI_LIBUR)
+        .toArray(),
+    ]);
+    const tanggalLibur = new Set(libur.map((e) => e.tanggal));
+    const efektif = sessions.filter((s) => !tanggalLibur.has(s.tanggal));
+    const records = await db.attendanceRecords.where("sesiId").anyOf(efektif.map((s) => s.id)).toArray();
 
-    // Ambil daftar hari libur dalam rentang
-    const liburDates = new Set<string>();
-    const calendarEntries = await db.calendarEntries
-      .where("tanggal")
-      .between(startDate, endDate, true, true)
-      .filter((e) => e.jenis === CalendarEntryType.HARI_LIBUR)
-      .toArray();
-
-    for (const entry of calendarEntries) {
-      liburDates.add(entry.tanggal);
-    }
-
-    // Filter sesi — hanya yang bukan hari libur
-    const effectiveSessions = sessions.filter((s) => !liburDates.has(s.tanggal));
-
-    // Ambil semua record untuk sesi efektif
-    const effectiveSesiIds = effectiveSessions.map((s) => s.id);
-    if (effectiveSesiIds.length === 0) {
-      return {};
-    }
-
-    const records = await db.attendanceRecords
-      .where("sesiId")
-      .anyOf(effectiveSesiIds)
-      .toArray();
-
-    const ringkasan: Record<number, Record<string, number>> = {};
-
+    const rekap: Record<number, Record<string, number>> = {};
     for (const r of records) {
-      if (!ringkasan[r.siswaId]) {
-        ringkasan[r.siswaId] = { H: 0, S: 0, I: 0, A: 0, T: 0 };
-      }
-      ringkasan[r.siswaId][r.status]++;
+      rekap[r.siswaId] ??= { H: 0, S: 0, I: 0, A: 0, T: 0 };
+      rekap[r.siswaId][r.status]++;
     }
-
-    return ringkasan;
-  },
-
-  async hitungHariSekolah(kelasId: number, startDate: string, endDate: string): Promise<number> {
-    if (!kelasId || !startDate || !endDate || typeof kelasId !== 'number') {
-      console.warn('hitungHariSekolah: invalid params', { kelasId, startDate, endDate });
-      return 0;
-    }
-    const sessions = await attendanceRepo.getSessionsInRange(kelasId, startDate, endDate);
-    if (sessions.length === 0) return 0;
-
-    const holidayDates = new Set<string>();
-    const holidays = await db.calendarEntries
-      .where("tanggal")
-      .between(startDate, endDate, true, true)
-      .filter((e) => e.jenis === CalendarEntryType.HARI_LIBUR)
-      .toArray();
-    for (const h of holidays) {
-      holidayDates.add(h.tanggal);
-    }
-
-    return sessions.filter((s) => !holidayDates.has(s.tanggal)).length;
+    return { rekap, totalHari: efektif.length };
   },
 };

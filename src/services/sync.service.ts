@@ -138,105 +138,157 @@ async function getLocalChanges(since: number): Promise<Record<string, any[]>> {
   return changes;
 }
 
+/** Beri tahu halaman bahwa data lokal berubah dari cloud (bukan perubahan pengguna, jadi tidak perlu diunggah balik). */
+export function kabariDataCloud(tables: string[]) {
+  window.dispatchEvent(new CustomEvent("data-changed", { detail: { dariCloud: true, tables } }));
+}
+
+// Id dikirim lewat URL (.in), jadi dipecah supaya permintaan tidak terlalu panjang.
+const BATCH = 300;
+
+/**
+ * Unggah baris satu tabel. Baris yang di cloud lebih baru dilewati.
+ * Gagal membaca/menulis = berhenti dengan error, supaya data cloud yang lebih baru tidak tertimpa.
+ */
+async function unggahTabel(userId: string, table: string, rows: any[], now: number): Promise<number> {
+  const cloudTable = CLOUD_TABLE_MAP[table];
+  let terkirim = 0;
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const bagian = rows.slice(i, i + BATCH);
+    const { data, error } = await supabase
+      .from(cloudTable)
+      .select("local_id, version, diubah_pada")
+      .eq("user_id", userId)
+      .in("local_id", bagian.map((r) => r.id));
+    if (error) throw new Error(`cek ${cloudTable}: ${error.message}`);
+
+    const diCloud = new Map((data || []).map((r: any) => [r.local_id, r]));
+    const kirim = bagian.flatMap((row) => {
+      const ada = diCloud.get(row.id);
+      if (ada && (row.diubahPada || row.dibuatPada || 0) < (ada.diubah_pada || 0)) return [];
+      return [{ ...buildCloudRow(table, row, now), version: (ada?.version || 0) + 1, user_id: userId, local_id: row.id }];
+    });
+    if (kirim.length === 0) continue;
+    const { error: upErr } = await supabase.from(cloudTable).upsert(kirim, { onConflict: "user_id,local_id" });
+    if (upErr) throw new Error(`unggah ${cloudTable}: ${upErr.message}`);
+    terkirim += kirim.length;
+  }
+  return terkirim;
+}
+
+/** Tarik satu tabel ke database lokal. `timpaSama`: baris dengan cap waktu sama ikut ditulis ulang. */
+async function tarikTabel(userId: string, table: string, opsi: { sejak?: number; timpaSama?: boolean }): Promise<number> {
+  const cloudTable = CLOUD_TABLE_MAP[table];
+  const { data, error } = await selectAll(() => {
+    const q = supabase.from(cloudTable).select("*").eq("user_id", userId);
+    return opsi.sejak === undefined ? q : q.gt("last_synced_at", opsi.sejak);
+  });
+  if (error) throw new Error(`tarik ${cloudTable}: ${error.message}`);
+  const cloudRows = data.filter((r) => typeof r.local_id === "number" && r.local_id);
+  if (cloudRows.length === 0) return 0;
+
+  // Transaksi per tabel (bukan satu transaksi besar) untuk hindari "commit too large".
+  return db.transaction("rw", db.table(table), async () => {
+    const lokal = await db.table(table).bulkGet(cloudRows.map((r) => r.local_id));
+    const tulis = cloudRows.filter((r, i) => {
+      if (!lokal[i]) return true;
+      const selisih = (r.diubah_pada || 0) - (lokal[i].diubahPada || 0);
+      return opsi.timpaSama ? selisih >= 0 : selisih > 0;
+    });
+    await db.table(table).bulkPut(tulis.map(convertCloudToLocal));
+    return tulis.length;
+  });
+}
+
+/** Hapus data lokal yang sudah dihapus di perangkat lain. */
+async function tarikTombstone(userId: string, sejak?: number): Promise<string[]> {
+  const { data, error } = await selectAll(() => {
+    const q = supabase.from("cloud_tombstones").select("id, entity_type, local_id, deleted_at").eq("user_id", userId);
+    return sejak === undefined ? q : q.gt("deleted_at", sejak);
+  });
+  if (error) throw new Error(`tarik tombstone: ${error.message}`);
+  const berubah = new Set<string>();
+  for (const tomb of data) {
+    if (!tomb.local_id || typeof tomb.local_id !== "number") continue;
+    // Data guru & sekolah: tombstone-nya jangan pernah menghapus data lokal
+    // (tanpa ini, data guru di HP terhapus dan aplikasi kembali ke wizard setiap dibuka).
+    if (PROTECTED_TABLES.has(tomb.entity_type)) continue;
+    const cloudTable = CLOUD_TABLE_MAP[tomb.entity_type];
+    if (!cloudTable) continue;
+    // Tombstone basi: data dibuat ulang setelah dihapus (mis. re-import siswa yang sama).
+    if (await cloudDataExists(cloudTable, userId, tomb.local_id)) {
+      await supabase.from("cloud_tombstones").delete().eq("id", tomb.id);
+      continue;
+    }
+    if (!(await db.table(tomb.entity_type).get(tomb.local_id))) continue;
+    await db.table(tomb.entity_type).delete(tomb.local_id);
+    berubah.add(tomb.entity_type);
+  }
+  return [...berubah];
+}
+
+/** Perangkat yang sudah dikeluarkan (batas perangkat) berhenti sinkron; data lokal tetap aman. */
+async function masihTerdaftar(userId: string): Promise<boolean> {
+  // shortcut: dicek di klien, cukup untuk pengguna biasa; kunci di RLS kalau ada yang mengakali.
+  const { data: dev, error } = await supabase.from("devices").select("id").eq("user_id", userId).eq("device_id", getDeviceId()).maybeSingle();
+  if (error || dev) return true;
+  _userIdCache = null;
+  await supabase.auth.signOut();
+  return false;
+}
+
+/** Jalankan langkah per tabel. Yang gagal tidak menghentikan yang lain, tapi error pertama tetap dilempar di akhir. */
+async function perTabel<T>(daftar: readonly T[], langkah: (x: T) => Promise<void>): Promise<void> {
+  let gagal: unknown;
+  for (const x of daftar) {
+    try {
+      await langkah(x);
+    } catch (error) {
+      gagal ??= error;
+    }
+  }
+  if (gagal) throw gagal;
+}
+
+const TABEL_DATA = SYNC_TABLES.filter((t) => !PROTECTED_TABLES.has(t));
+
+interface HasilSync { uploaded: number; downloaded: number; ok: boolean }
+const GAGAL: HasilSync = { uploaded: 0, downloaded: 0, ok: false };
+
+// Tarikan dari cloud dibatasi tiap 30 detik biar hemat kuota. Dicatat terpisah dari cap waktu
+// sinkron, supaya perubahan beruntun di HP ini tidak menunda tarikan terus-menerus.
+const JEDA_TARIK_MS = 30_000;
+let tarikTerakhir = 0;
+
 export const syncService = {
+  /** Unggah semua data lokal (kecuali sekolah & guru). Melempar error bila gagal. */
   async initialUpload(email: string): Promise<number> {
+    let uploaded = 0;
+    const detail: Record<string, number> = {};
     try {
       const userId = await getUserIdByEmail(email);
       if (!userId) {
         saveSyncLog({ at: Date.now(), action: "upload", ok: false, uploaded: 0, error: "Email tidak terdaftar di cloud" });
         return 0;
       }
-
-      const now = Date.now(); // sebelum data dibaca, supaya perubahan selama upload ikut sinkron berikutnya
-      const allData = await Promise.all(SYNC_TABLES.map(t => db.table(t).toArray()));
-
-      let totalUploaded = 0;
-      let lastError: string | null = null;
-      const detail: Record<string, number> = {};
-
-      for (let i = 0; i < SYNC_TABLES.length; i++) {
-        const table = SYNC_TABLES[i];
-        const rows = allData[i];
-        const cloudTable = CLOUD_TABLE_MAP[table];
-
-        // Skip tabel protected (schools, teachers) — biar cloud gak ke-timpa data auth/lisensi
-        if (PROTECTED_TABLES.has(table)) continue;
-
-        if (rows.length === 0) continue;
-
-        // MERGE: cek data cloud yang sudah ada, hanya overwrite jika lokal lebih baru
-        const localIds = rows.map(r => r.id);
-        const { data: existingRows } = await supabase
-          .from(cloudTable)
-          .select("id, local_id, diubah_pada")
-          .eq("user_id", userId)
-          .in("local_id", localIds);
-
-        const existingMap = new Map(
-          (existingRows || []).map((r: any) => [r.local_id, { cloudId: r.id, timestamp: r.diubah_pada || 0 }])
-        );
-
-        const toInsert: any[] = [];
-        const toUpdate: any[] = [];
-
-        for (const row of rows) {
-          const existing = existingMap.get(row.id);
-          const localTimestamp = row.diubahPada || row.dibuatPada || 0;
-
-          if (!existing) {
-            // Belum ada di cloud → insert
-            toInsert.push({
-              user_id: userId,
-              local_id: row.id,
-              ...buildCloudRow(table, row, now),
-            });
-          } else if (localTimestamp >= existing.timestamp) {
-            // Lokal lebih baru → update
-            toUpdate.push({ user_id: userId, local_id: row.id, ...buildCloudRow(table, row, now) });
-          }
-          // else: cloud lebih baru, skip (biarkan cloud data menang)
-        }
-
-        if (toInsert.length > 0) {
-          // UPSERT supaya tidak membuat baris duplikat (user_id+local_id unik)
-          const { error } = await supabase
-            .from(cloudTable)
-            .upsert(toInsert, { onConflict: "user_id,local_id" });
-          if (!error) {
-            totalUploaded += toInsert.length;
-            detail[table] = (detail[table] || 0) + toInsert.length;
-          } else {
-            lastError = `${cloudTable} insert: ${error.message}`;
-          }
-        }
-
-        if (toUpdate.length > 0) {
-          // Satu request untuk semua baris yang berubah (bukan satu per baris).
-          const { error } = await supabase.from(cloudTable).upsert(toUpdate, { onConflict: "user_id,local_id" });
-          if (!error) {
-            totalUploaded += toUpdate.length;
-            detail[table] = (detail[table] || 0) + toUpdate.length;
-          } else {
-            lastError = `${cloudTable} update: ${error.message}`;
-          }
-        }
-      }
-
-      // NOTE: cloud tombstones TIDAK dihapus di sini. Tombstone lama dipakai
-      // downloadAll/incrementalSync dengan guard "data masih ada di cloud?"
-      // supaya data yang di-create-ulang tidak ikut terhapus di device lain.
-
-      saveLastSyncTimestamp(now);
-      saveSyncLog({ at: Date.now(), action: "upload", ok: totalUploaded > 0 && !lastError, uploaded: totalUploaded, error: lastError || undefined, detail });
-
-      return totalUploaded;
+      const now = Date.now();
+      await perTabel(TABEL_DATA, async (table) => {
+        const n = await unggahTabel(userId, table, await db.table(table).toArray(), now);
+        if (n > 0) detail[table] = n;
+        uploaded += n;
+      });
+      // Cap waktu sinkron sengaja tidak disentuh: perubahan dari HP lain belum ditarik di sini.
+      saveSyncLog({ at: Date.now(), action: "upload", ok: uploaded > 0, uploaded, detail });
+      return uploaded;
     } catch (error) {
       console.error("Initial upload failed:", error);
-      saveSyncLog({ at: Date.now(), action: "upload", ok: false, uploaded: 0, error: (error as Error)?.message || "Upload gagal" });
-      return 0;
+      this.resetSyncState(); // sinkron berikutnya mengulang penuh
+      saveSyncLog({ at: Date.now(), action: "upload", ok: false, uploaded, error: (error as Error)?.message || "Upload gagal", detail });
+      throw error;
     }
   },
 
+  /** Tarik semua data cloud (kecuali sekolah & guru). Melempar error bila gagal. */
   async downloadAll(email: string): Promise<number> {
     try {
       const userId = await getUserIdByEmail(email);
@@ -245,306 +297,113 @@ export const syncService = {
       const mulai = Date.now();
       let count = 0;
       const detail: Record<string, number> = {};
+      await perTabel(TABEL_DATA, async (table) => {
+        const n = await tarikTabel(userId, table, { timpaSama: true });
+        if (n > 0) detail[table] = n;
+        count += n;
+      });
+      const dihapus = await tarikTombstone(userId);
 
-      // Proses per tabel (bukan 1 transaksi besar) untuk hindari "commit too large"
-      for (const table of SYNC_TABLES) {
-        // Skip tabel protected (schools, teachers) biar tier PRO & sekolah gak berubah
-        if (PROTECTED_TABLES.has(table)) continue;
-
-        const { data: cloudRows } = await selectAll(() =>
-          supabase.from(CLOUD_TABLE_MAP[table]).select("*").eq("user_id", userId));
-
-        if (!cloudRows || cloudRows.length === 0) continue;
-
-        // Transaksi per tabel (lebih kecil, aman dari "commit too large")
-        await db.transaction("rw", db.table(table), async () => {
-          let tableDownloaded = 0;
-          for (const cloudRow of cloudRows) {
-            const localId = cloudRow.local_id;
-            if (!localId || typeof localId !== "number" || isNaN(localId)) continue;
-
-            const existing = await db.table(table).get(localId);
-            const cloudTimestamp = cloudRow.diubah_pada || 0;
-            const localTimestamp = existing ? ((existing as any).diubahPada || 0) : 0;
-
-            // Cloud menang jika lebih baru ATAU lokal belum ada
-            if (!existing || cloudTimestamp >= localTimestamp) {
-              const localData = convertCloudToLocal(cloudRow);
-              await db.table(table).put(localData);
-              count++;
-              tableDownloaded++;
-            }
-          }
-          if (tableDownloaded > 0) {
-            detail[table] = tableDownloaded;
-          }
-        });
-      }
-
-      // Tombstones (hapus data yang di-delete)
-      const { data: tombstones } = await selectAll(() =>
-        supabase.from("cloud_tombstones").select("id, entity_type, local_id, deleted_at").eq("user_id", userId));
-
-      if (tombstones) {
-        for (const tomb of tombstones) {
-          if (!tomb.local_id || typeof tomb.local_id !== "number" || isNaN(tomb.local_id)) continue;
-          if (PROTECTED_TABLES.has(tomb.entity_type)) continue;
-          const cloudTable = CLOUD_TABLE_MAP[tomb.entity_type];
-          // Guard: kalau baris data masih ada di cloud berarti data dibuat ulang
-          // setelah tombstones tercatat (mis. re-import siswa yang sama) → tombstone
-          // basi, jangan hapus data lokal, dan buang tombstone-nya dari cloud.
-          if (cloudTable && (await cloudDataExists(cloudTable, userId, tomb.local_id))) {
-            await supabase.from("cloud_tombstones").delete().eq("id", tomb.id);
-            continue;
-          }
-          await db.table(tomb.entity_type).delete(tomb.local_id);
-        }
-      }
-
-      if (count > 0) {
-        window.dispatchEvent(new Event("data-changed"));
-      }
-
+      const berubah = [...Object.keys(detail), ...dihapus];
+      if (berubah.length > 0) kabariDataCloud(berubah);
       saveLastSyncTimestamp(mulai);
       saveSyncLog({ at: Date.now(), action: "download", ok: count > 0, downloaded: count, detail });
-
       return count;
     } catch (error) {
       console.error("Download all failed:", error);
       saveSyncLog({ at: Date.now(), action: "download", ok: false, downloaded: 0, error: (error as Error)?.message || "Download gagal" });
-      return 0;
+      throw error;
     }
   },
 
-  async hasCloudChanges(email: string): Promise<boolean> {
+  /** Kirim & tarik perubahan sejak sinkron terakhir; sinkron pertama = penuh. */
+  async incrementalSync(email: string): Promise<HasilSync> {
+    const now = Date.now();
+    let uploaded = 0;
+    let downloaded = 0;
     try {
       const userId = await getUserIdByEmail(email);
-      if (!userId) return false;
+      if (!userId || !(await masihTerdaftar(userId))) return GAGAL;
 
       const lastSync = getLastSyncTimestamp();
-
-      for (const table of SYNC_TABLES) {
-        const cloudTable = CLOUD_TABLE_MAP[table];
-        const { count } = await supabase
-          .from(cloudTable)
-          .select("*", { count: "exact", head: true })
-          .eq("user_id", userId)
-          .gt("last_synced_at", lastSync - PULL_OVERLAP_MS);
-
-        if (count && count > 0) return true;
+      if (lastSync === 0) {
+        uploaded = await this.initialUpload(email);
+        downloaded = await this.downloadAll(email);
+        saveLastSyncTimestamp(now); // waktu MULAI: perubahan selama proses ikut sinkron berikutnya
+        return { uploaded, downloaded, ok: true };
       }
 
-      const { count: tombCount } = await supabase
-        .from("cloud_tombstones")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .gt("deleted_at", lastSync - PULL_OVERLAP_MS);
-
-      return (tombCount || 0) > 0;
-    } catch {
-      return false;
-    }
-  },
-
-  async incrementalSync(email: string): Promise<{ uploaded: number; downloaded: number; hasChanges: boolean; ok: boolean }> {
-    try {
-      const userId = await getUserIdByEmail(email);
-      if (!userId) return { uploaded: 0, downloaded: 0, hasChanges: false, ok: false };
-
-      // Perangkat yang sudah dikeluarkan (batas perangkat) berhenti sinkron; data lokal tetap aman.
-      // shortcut: dicek di klien, cukup untuk pengguna biasa; kunci di RLS kalau ada yang mengakali.
-      const { data: dev, error: devErr } = await supabase.from("devices").select("id").eq("user_id", userId).eq("device_id", getDeviceId()).maybeSingle();
-      if (!devErr && !dev) {
-        _userIdCache = null;
-        await supabase.auth.signOut();
-        return { uploaded: 0, downloaded: 0, hasChanges: false, ok: false };
-      }
-
-      const lastSync = getLastSyncTimestamp();
-      const now = Date.now();
-
-      const localChanges = await getLocalChanges(lastSync);
       const localTombstones = await db.tombstones.toArray();
+      const localChanges = await getLocalChanges(lastSync);
 
-      const hasLocalChanges = Object.values(localChanges).some(r => r.length > 0) || localTombstones.length > 0;
-
-      let uploaded = 0;
-      let lastError: string | null = null;
-
-      if (hasLocalChanges) {
-        for (const [table, rows] of Object.entries(localChanges)) {
-          const cloudTable = CLOUD_TABLE_MAP[table];
-          if (!cloudTable || rows.length === 0) continue;
-
-          const localIds = rows.map(r => r.id);
-          const { data: existingRows } = await supabase
-            .from(cloudTable)
-            .select("id, local_id, version, diubah_pada")
-            .eq("user_id", userId)
-            .in("local_id", localIds);
-
-          const existingMap = new Map(
-            (existingRows || []).map((r: any) => [r.local_id, r])
+      const kirimPerubahan = () => perTabel(Object.entries(localChanges), async ([table, rows]) => {
+        uploaded += await unggahTabel(userId, table, rows, now);
+      });
+      const kirimPenghapusan = () => perTabel(localTombstones, async (tomb) => {
+        const cloudTable = CLOUD_TABLE_MAP[tomb.entityType];
+        if (!cloudTable || PROTECTED_TABLES.has(tomb.entityType)) return;
+        // Data masih ada di lokal (dibuat ulang setelah dihapus): tombstone basi, jangan hapus cloud.
+        if (await db.table(tomb.entityType).get(tomb.localId)) return;
+        const { error: delErr } = await supabase.from(cloudTable).delete().eq("user_id", userId).eq("local_id", tomb.localId);
+        if (delErr) throw new Error(`hapus ${cloudTable}: ${delErr.message}`);
+        const { error: tombErr } = await supabase
+          .from("cloud_tombstones")
+          .upsert(
+            { user_id: userId, entity_type: tomb.entityType, local_id: tomb.localId, deleted_at: now },
+            { onConflict: "user_id,entity_type,local_id" }
           );
-
-          const toInsert: any[] = [];
-          const toUpdate: any[] = [];
-
-          for (const row of rows) {
-            const existing = existingMap.get(row.id);
-            if (existing) {
-              if ((row.diubahPada || 0) >= (existing.diubah_pada || 0)) {
-                toUpdate.push({ ...buildCloudRow(table, row, now), version: existing.version + 1, user_id: userId, local_id: row.id });
-              }
-            } else {
-              toInsert.push({ ...buildCloudRow(table, row, now), user_id: userId, local_id: row.id });
-            }
-          }
-
-          if (toInsert.length > 0) {
-            // UPSERT agar tidak menciptakan baris duplikat di cloud
-            const { error } = await supabase
-              .from(cloudTable)
-              .upsert(toInsert, { onConflict: "user_id,local_id" });
-            if (!error) uploaded += toInsert.length;
-            else lastError = `insert ${cloudTable}: ${error.message}`;
-          }
-
-          if (toUpdate.length > 0) {
-            const { error } = await supabase.from(cloudTable).upsert(toUpdate, { onConflict: "user_id,local_id" });
-            if (!error) uploaded += toUpdate.length;
-            else lastError = `update ${cloudTable}: ${error.message}`;
-          }
+        if (tombErr) throw new Error(`tombstone: ${tombErr.message}`);
+      });
+      const tarikPerubahan = async () => {
+        if (now - tarikTerakhir < JEDA_TARIK_MS) return;
+        const sejak = lastSync - PULL_OVERLAP_MS;
+        const berubah: string[] = [];
+        try {
+          await perTabel(SYNC_TABLES, async (table) => {
+            const n = await tarikTabel(userId, table, { sejak });
+            if (n > 0) berubah.push(table);
+            downloaded += n;
+          });
+          berubah.push(...(await tarikTombstone(userId, sejak)));
+          tarikTerakhir = now;
+        } finally {
+          if (berubah.length > 0) kabariDataCloud(berubah);
         }
+      };
+      await perTabel([kirimPerubahan, kirimPenghapusan, tarikPerubahan], (langkah) => langkah());
 
-        for (const tomb of localTombstones) {
-          const cloudTable = CLOUD_TABLE_MAP[tomb.entityType];
-          if (!cloudTable || PROTECTED_TABLES.has(tomb.entityType)) continue;
-          // Guard: kalau data masih ada di lokal (dibuat ulang setelah tombstone
-          // tercatat, mis. re-add siswa senama), tombstone basi — jangan hapus cloud.
-          const localRow = await db.table(tomb.entityType).get(tomb.localId).catch(() => undefined);
-          if (localRow) continue;
-          const { error: delErr } = await supabase.from(cloudTable).delete().eq("user_id", userId).eq("local_id", tomb.localId);
-          if (delErr) lastError = `delete ${cloudTable}: ${delErr.message}`;
-          // UPSERT tombstone agar tidak duplikat
-          const { error: tombUpErr } = await supabase
-            .from("cloud_tombstones")
-            .upsert({
-              user_id: userId,
-              entity_type: tomb.entityType,
-              local_id: tomb.localId,
-              deleted_at: now,
-            }, { onConflict: "user_id,entity_type,local_id" });
-          if (tombUpErr) lastError = `tombstone: ${tombUpErr.message}`;
-        }
-      }
-
-      // Batasi cek perubahan cloud (beberapa query) maksimal tiap 30 detik biar hemat kuota
-      let hasCloud = false;
-      if (now - lastSync >= 30_000) {
-        hasCloud = await this.hasCloudChanges(email);
-      }
-      let downloaded = 0;
-      let hasChanges = hasLocalChanges || hasCloud;
-
-      if (hasCloud) {
-        for (const table of SYNC_TABLES) {
-          const cloudTable = CLOUD_TABLE_MAP[table];
-          const { data: cloudRows, error: pullErr } = await selectAll(() =>
-            supabase.from(cloudTable).select("*").eq("user_id", userId).gt("last_synced_at", lastSync - PULL_OVERLAP_MS));
-          if (pullErr) lastError = `pull ${cloudTable}: ${pullErr.message}`;
-
-          if (cloudRows && cloudRows.length > 0) {
-            for (const cloudRow of cloudRows) {
-              const localId = cloudRow.local_id;
-              if (!localId || isNaN(localId)) continue;
-
-              const existing = await db.table(table).get(localId);
-              if (existing) {
-                if ((cloudRow.diubah_pada || 0) > ((existing as any).diubahPada || 0)) {
-                  const localData = convertCloudToLocal(cloudRow);
-                  await db.table(table).put(localData);
-                  downloaded++;
-                }
-              } else {
-                const localData = convertCloudToLocal(cloudRow);
-                await db.table(table).put(localData);
-                downloaded++;
-              }
-            }
-          }
-        }
-
-        const { data: cloudTombstones, error: tombErr } = await selectAll(() =>
-          supabase.from("cloud_tombstones").select("id, entity_type, local_id, deleted_at").eq("user_id", userId).gt("deleted_at", lastSync - PULL_OVERLAP_MS));
-        if (tombErr) lastError = `pull tombstones: ${tombErr.message}`;
-
-        if (cloudTombstones && cloudTombstones.length > 0) {
-          for (const tomb of cloudTombstones) {
-            if (!tomb.local_id || typeof tomb.local_id !== "number" || isNaN(tomb.local_id)) continue;
-            // Data guru & sekolah tidak ikut sinkron: tombstone-nya jangan pernah menghapus data lokal
-            // (tanpa ini, data guru di HP terhapus dan aplikasi kembali ke wizard setiap dibuka).
-            if (PROTECTED_TABLES.has(tomb.entity_type)) continue;
-            const cloudTable = CLOUD_TABLE_MAP[tomb.entity_type];
-            // Guard tombstone basi (data di-create ulang) — jangan hapus data lokal
-            if (cloudTable && (await cloudDataExists(cloudTable, userId, tomb.local_id))) {
-              await supabase.from("cloud_tombstones").delete().eq("id", tomb.id);
-              continue;
-            }
-            await db.table(tomb.entity_type).delete(tomb.local_id);
-          }
-        }
-      }
-
-      // Gagal sebagian: biarkan tombstone & cap waktu lama supaya semuanya dicoba lagi.
-      // `now` = waktu MULAI sync, jadi perubahan selama sync tetap ikut sync berikutnya.
-      if (!lastError) {
-        // Hanya yang sudah terkirim; penghapusan yang dicatat selama sinkron tetap menunggu giliran.
-        await db.tombstones.bulkDelete(localTombstones.map((t) => t.id!));
-        saveLastSyncTimestamp(now);
-      }
-      saveSyncLog({ at: now, action: "sync", ok: !lastError, uploaded, downloaded, error: lastError || undefined });
-
-      if (downloaded > 0) {
-        window.dispatchEvent(new Event("data-changed"));
-      }
-
-      return { uploaded, downloaded, hasChanges, ok: !lastError };
+      // Hanya tombstone yang sudah terkirim; yang dicatat selama sinkron tetap menunggu giliran.
+      await db.tombstones.bulkDelete(localTombstones.map((t) => t.id!));
+      saveLastSyncTimestamp(now);
+      saveSyncLog({ at: now, action: "sync", ok: true, uploaded, downloaded });
+      return { uploaded, downloaded, ok: true };
     } catch (error) {
+      // Cap waktu & tombstone lama dibiarkan, jadi semuanya dicoba lagi.
       console.error("Incremental sync failed:", error);
-      saveSyncLog({ at: Date.now(), action: "sync", ok: false, uploaded: 0, downloaded: 0, error: (error as Error)?.message || "Sinkronisasi gagal" });
-      return { uploaded: 0, downloaded: 0, hasChanges: false, ok: false };
+      saveSyncLog({ at: now, action: "sync", ok: false, uploaded, downloaded, error: (error as Error)?.message || "Sinkronisasi gagal" });
+      return { ...GAGAL, uploaded, downloaded };
     }
   },
 
-  async fullSync(email: string): Promise<{ uploaded: number; downloaded: number }> {
-    const mulai = Date.now();
-    const uploaded = await this.initialUpload(email);
-    const downloaded = await this.downloadAll(email);
-    saveLastSyncTimestamp(mulai);
-    return { uploaded, downloaded };
-  },
-
-  async syncAll(email: string): Promise<{ uploaded: number; downloaded: number }> {
+  /** Sekali saat cloud terhubung: ambil setelan akun sebelum sinkron pertama. */
+  async siapkanSesi(email: string): Promise<void> {
     await pullHariAktif(email).catch(() => {});
     await probeWaliKolom().catch(() => {});
-    const lastSync = getLastSyncTimestamp();
-    if (lastSync === 0) {
-      return await this.fullSync(email);
-    }
+  },
 
-    try {
-      const result = await this.incrementalSync(email);
-      return { uploaded: result.uploaded, downloaded: result.downloaded };
-    } catch (error) {
-      console.error("Incremental sync failed, falling back to full sync", error);
-      return await this.fullSync(email);
-    }
+  /** Tombol "Sync sekarang". Melempar error bila gagal. */
+  async syncAll(email: string): Promise<HasilSync> {
+    await this.siapkanSesi(email);
+    tarikTerakhir = 0;
+    const hasil = await this.incrementalSync(email);
+    if (!hasil.ok) throw new Error("Sinkronisasi gagal");
+    return hasil;
   },
 
   resetSyncState() {
     localStorage.removeItem(LAST_SYNC_KEY);
     _userIdCache = null;
+    tarikTerakhir = 0;
   },
 };
 

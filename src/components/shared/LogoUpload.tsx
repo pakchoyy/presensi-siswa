@@ -22,7 +22,7 @@ async function compressLogo(file: File): Promise<string> {
 }
 
 export function LogoUpload({ editable = false }: LogoUploadProps) {
-  const { school, teacher, tier: appTier } = useApp();
+  const { school, teacher, tier: appTier, refreshClassrooms } = useApp();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -56,13 +56,14 @@ export function LogoUpload({ editable = false }: LogoUploadProps) {
       const base64 = await compressLogo(file);
       if (school) {
         await schoolRepo.updateLogo(school.id, base64);
+        await refreshClassrooms(); // ikut memuat ulang data sekolah
         toast("✅ Logo berhasil diupload");
-        // Reload page to show new logo
-        setTimeout(() => window.location.reload(), 500);
       }
     } catch (error) {
       toast("❌ Gagal mengupload logo");
+    } finally {
       setUploading(false);
+      e.target.value = ""; // boleh pilih file yang sama lagi
     }
   };
 
@@ -71,8 +72,8 @@ export function LogoUpload({ editable = false }: LogoUploadProps) {
     
     try {
       await schoolRepo.updateLogo(school.id, DEFAULT_LOGO);
+      await refreshClassrooms();
       toast("✅ Logo dihapus, kembali ke default");
-      setTimeout(() => window.location.reload(), 500);
     } catch (error) {
       toast("❌ Gagal menghapus logo");
     }

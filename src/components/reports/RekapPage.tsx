@@ -97,17 +97,12 @@ export function RekapPage() {
 
   const loadRekap = useCallback(async () => {
     if (!activeClassroom) return;
-    const [siswa, data, hari] = await Promise.all([
+    const [siswa, { rekap: data, totalHari: hari }] = await Promise.all([
       studentRepo.getByClass(activeClassroom.id),
-      attendanceService.hitungRekapRentang(
-        activeClassroom.id,
-        dateRange.start,
-        dateRange.end
-      ),
-      attendanceService.hitungHariSekolah(activeClassroom.id, dateRange.start, dateRange.end),
+      attendanceService.hitungRekap(activeClassroom.id, dateRange.start, dateRange.end),
     ]);
     setStudents(siswa);
-    setRekap(data || {});
+    setRekap(data);
     getAttention(activeClassroom.id, siswa).then(setAttention).catch(() => setAttention([]));
     setTotalHari(hari);
 
@@ -115,7 +110,7 @@ export function RekapPage() {
     // Akumulasi hanya untuk siswa yang aktif & tampil di tabel, agar total
     // tidak ikut menjumlahkan record siswa yang sudah dinonaktifkan.
     for (const st of siswa) {
-      const r = (data || {})[st.id];
+      const r = data[st.id];
       if (!r) continue;
       h += r.H || 0;
       s += r.S || 0;

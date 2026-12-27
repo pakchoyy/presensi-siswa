@@ -14,9 +14,9 @@ export interface AttentionItem {
 export async function getAttention(kelasId: number, students: Student[]): Promise<AttentionItem[]> {
   const today = todayStr();
   const monthStart = today.slice(0, 8) + "01";
-  const rekap = (await attendanceService.hitungRekapRentang(kelasId, monthStart, today)) || {};
+  const { rekap } = await attendanceService.hitungRekap(kelasId, monthStart, today);
   return students
-    .map((student) => ({ student, alpha: ((rekap as Record<number, Record<string, number>>)[student.id]?.A) || 0 }))
+    .map((student) => ({ student, alpha: rekap[student.id]?.A || 0 }))
     .filter((x) => x.alpha >= ALPHA_ALERT_THRESHOLD)
     .sort((a, b) => b.alpha - a.alpha);
 }

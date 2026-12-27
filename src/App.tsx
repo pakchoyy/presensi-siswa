@@ -14,19 +14,14 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { Footer } from "@/components/layout/Footer";
 import { InstallPrompt } from "@/components/shared/InstallPrompt";
 import { useAutoSync } from "@/hooks/useAutoSync";
-import { WizardSetup } from "@/components/wizard/WizardSetup";
 import { CloudVerifyBanner } from "@/components/layout/CloudVerifyBanner";
+import { GagalMuat } from "@/components/shared/GagalMuat";
+import { tutupLayarPembuka } from "@/lib/layar-pembuka";
 import { PresensiPage } from "@/components/attendance/PresensiPage";
 import { RekapPage } from "@/components/reports/RekapPage";
 import { SiswaPage } from "@/components/students/SiswaPage";
 import { KalenderPage } from "@/components/calendar/KalenderPage";
-import { BackupRestorePage } from "@/components/backup/BackupRestorePage";
-import { PetunjukPage } from "@/components/guide/PetunjukPage";
 import { TentangKontak } from "@/components/about/TentangKontak";
-import { PengaturanPage } from "@/components/pro/PengaturanPage";
-import { UpgradePage } from "@/components/pro/UpgradePage";
-import { CloudSettingsPage } from "@/components/pro/CloudSettingsPage";
-import { AffiliatePage } from "@/components/pro/AffiliatePage";
 
 import { PageName, Tier } from "@/types/enums";
 import { AbsenSiswaPage } from "@/components/attendance/AbsenSiswaPage";
@@ -39,7 +34,14 @@ import { captureAktivasiLink, readAktivasiLink, captureRefParam } from "@/lib/ak
 captureRefParam();
 captureAktivasiLink();
 
-// Halaman admin dimuat terpisah (tidak membebani aplikasi utama).
+// Halaman yang jarang dibuka dimuat saat diperlukan, supaya aplikasi terbuka lebih cepat.
+const WizardSetup = lazy(() => import("@/components/wizard/WizardSetup").then((m) => ({ default: m.WizardSetup })));
+const BackupRestorePage = lazy(() => import("@/components/backup/BackupRestorePage").then((m) => ({ default: m.BackupRestorePage })));
+const PetunjukPage = lazy(() => import("@/components/guide/PetunjukPage").then((m) => ({ default: m.PetunjukPage })));
+const PengaturanPage = lazy(() => import("@/components/pro/PengaturanPage").then((m) => ({ default: m.PengaturanPage })));
+const UpgradePage = lazy(() => import("@/components/pro/UpgradePage").then((m) => ({ default: m.UpgradePage })));
+const CloudSettingsPage = lazy(() => import("@/components/pro/CloudSettingsPage").then((m) => ({ default: m.CloudSettingsPage })));
+const AffiliatePage = lazy(() => import("@/components/pro/AffiliatePage").then((m) => ({ default: m.AffiliatePage })));
 const AdminPage = lazy(() => import("@/components/admin/AdminPage"));
 const isAdminPath = () => /^\/admin\/?$/.test(window.location.pathname);
 
@@ -48,30 +50,19 @@ function getAbsenToken(): string | null {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+const Memuat = () => (
+  <div className="flex-1 flex items-center justify-center p-6 text-lg font-bold text-[var(--text-light)]">Memuat...</div>
+);
+
 function PageRouter() {
   const { activePage, setupSelesai, loading } = useApp();
-
-  if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center text-[var(--text-light)]">
-          <div className="text-lg font-bold mb-2">Memuat...</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!setupSelesai) {
-    return (
-      <div className="flex-1 flex flex-col w-full max-w-full lg:max-w-app lg:mx-auto lg:w-full overflow-x-hidden">
-        <WizardSetup />
-      </div>
-    );
-  }
+  if (loading) return <Memuat />;
 
   return (
-    <div className="flex-1 flex flex-col w-full max-w-full lg:max-w-[720px] lg:mx-auto lg:w-full overflow-x-hidden">
-      <PageContent />
+    <div className={`flex-1 flex flex-col w-full max-w-full lg:mx-auto lg:w-full overflow-x-hidden ${setupSelesai ? "lg:max-w-[720px]" : "lg:max-w-app"}`}>
+      <GagalMuat key={activePage}>
+        <Suspense fallback={<Memuat />}>{setupSelesai ? <PageContent /> : <WizardSetup />}</Suspense>
+      </GagalMuat>
     </div>
   );
 }
@@ -190,6 +181,10 @@ function AppContent() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (isAdminPath() || getAbsenToken()) tutupLayarPembuka();
+  }, []);
+
   if (typeof window !== "undefined" && isAdminPath()) {
     return (
       <Suspense fallback={<div className="p-6 text-center text-[var(--text-light)]">Memuat admin...</div>}>

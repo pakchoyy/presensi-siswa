@@ -1,29 +1,16 @@
-import { useState } from "react";
 import { ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { formatTanggalPanjang, addDays } from "@/lib/utils";
 
 export function DateNavigator() {
   const { tanggalAktif, setTanggalAktif } = useApp();
-  const [busy, setBusy] = useState(false);
-
-  const change = (days: number) => {
-    if (busy) return;
-    
-    setBusy(true);
-    
-    setTanggalAktif(addDays(tanggalAktif, days));
-    
-    // Longer timeout to prevent rapid clicks
-    setTimeout(() => setBusy(false), 600);
-  };
+  const change = (days: number) => setTanggalAktif(addDays(tanggalAktif, days));
 
   return (
     <div className="bg-[var(--card-bg)] border border-[var(--border)] rounded-xl px-[8px] py-[6px] mb-[10px] flex items-center justify-between gap-1">
       <button
         onClick={() => change(-1)}
-        disabled={busy}
-        className="h-11 w-11 min-w-[44px] rounded-lg border-[1.5px] border-[var(--border)] text-[var(--text)] flex items-center justify-center bg-transparent cursor-pointer active:bg-black/5 select-none disabled:opacity-30 disabled:cursor-default relative z-[1]"
+        className="h-11 w-11 min-w-[44px] rounded-lg border-[1.5px] border-[var(--border)] text-[var(--text)] flex items-center justify-center bg-transparent cursor-pointer active:bg-black/5 select-none relative z-[1]"
         style={{ touchAction: "manipulation" }}
       >
         <ChevronLeft size={19} />
@@ -42,8 +29,7 @@ export function DateNavigator() {
       </label>
       <button
         onClick={() => change(1)}
-        disabled={busy}
-        className="h-11 w-11 min-w-[44px] rounded-lg border-[1.5px] border-[var(--border)] text-[var(--text)] flex items-center justify-center bg-transparent cursor-pointer active:bg-black/5 select-none disabled:opacity-30 disabled:cursor-default relative z-[1]"
+        className="h-11 w-11 min-w-[44px] rounded-lg border-[1.5px] border-[var(--border)] text-[var(--text)] flex items-center justify-center bg-transparent cursor-pointer active:bg-black/5 select-none relative z-[1]"
         style={{ touchAction: "manipulation" }}
       >
         <ChevronRight size={19} />

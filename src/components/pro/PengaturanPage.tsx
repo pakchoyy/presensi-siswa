@@ -72,7 +72,7 @@ const getAutoHadir = (): boolean => {
 };
 
 export function PengaturanPage() {
-  const { teacher, school, refreshTeacher, setActivePage, tier: appTier, realTier } = useApp();
+  const { teacher, school, refreshTeacher, refreshClassrooms, setActivePage, tier: appTier, realTier } = useApp();
   const { toast } = useToast();
   const { isCloudConnected, cloudUser, setCloudEmail, clearCloudEmail } = useCloudAuth();
 
@@ -558,10 +558,9 @@ export function PengaturanPage() {
         await teacherRepo.update(teacher.id, { ...teacher, nama: editNamaGuru.trim(), diubahPada: Date.now() });
       }
       
+      await refreshClassrooms(); // ikut memuat ulang sekolah & guru
       toast("✅ Profil diperbarui");
       setEditSekolah(false);
-      
-      setTimeout(() => window.location.reload(), 500);
     } catch (error) {
       toast("❌ Gagal menyimpan. Coba lagi.");
     } finally {
