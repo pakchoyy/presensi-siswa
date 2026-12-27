@@ -98,6 +98,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!state.loading) tutupLayarPembuka();
   }, [state.loading]);
 
+  // Aplikasi dibiarkan terbuka lewat tengah malam: pindah ke hari baru,
+  // kecuali guru memang sedang membuka tanggal lain.
+  useEffect(() => {
+    let hariIni = todayStr();
+    const cekHari = () => {
+      const kemarin = hariIni;
+      hariIni = todayStr();
+      if (hariIni === kemarin) return;
+      const hariBaru = hariIni;
+      setState((prev) => (prev.tanggalAktif === kemarin ? { ...prev, tanggalAktif: hariBaru } : prev));
+    };
+    const timer = setInterval(cekHari, 60_000);
+    document.addEventListener("visibilitychange", cekHari);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", cekHari);
+    };
+  }, []);
+
   const setActivePage = useCallback((page: PageName) => {
     setState((prev) => ({ ...prev, activePage: page }));
   }, []);
