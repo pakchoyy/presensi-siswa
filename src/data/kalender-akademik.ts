@@ -11,7 +11,8 @@ export function generateDefaultCalendar(
 
   const addLibur = (label: string, date: string) => {
     entries.push({
-      id: tahunAjaranId * 1000 + idCounter++,
+      // Tambah, bukan kali: id tahun ajaran sudah 16 digit, dikali lagi melewati batas angka aman dan id jadi kembar.
+      id: tahunAjaranId + idCounter++,
       tahunAjaranId,
       tanggal: date,
       jenis: CalendarEntryType.HARI_LIBUR,

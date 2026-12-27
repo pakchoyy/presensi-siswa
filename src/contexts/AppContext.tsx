@@ -62,6 +62,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async function init() {
       const sudah = await setupService.sudahSetup();
       if (sudah) {
+        await setupService.pulihkanLiburBawaan().catch((e) => console.error("Pulihkan libur gagal:", e));
         const [school, teacher, classrooms] = await Promise.all([
           schoolRepo.get(),
           teacherRepo.get(),

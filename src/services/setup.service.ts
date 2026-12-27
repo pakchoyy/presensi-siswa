@@ -6,6 +6,7 @@ import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
 import { classroomRepo } from "@/repositories/dexie/classroom.repo";
 import { studentRepo } from "@/repositories/dexie/student.repo";
 import { db } from "@/repositories/dexie/db";
+import { tombstoneRepo } from "@/repositories/dexie/tombstone.repo";
 import { generateDefaultCalendar } from "@/data/kalender-akademik";
 import { Tier, Jenjang, Semester } from "@/types/enums";
 import type { School, Teacher, AcademicYear, Classroom, Student } from "@/types/entities";
@@ -109,5 +110,17 @@ export const setupService = {
 
     const calendarEntries = generateDefaultCalendar(academicYear.id, data.tahunAjaran);
     await db.calendarEntries.bulkPut(calendarEntries);
+  },
+
+  /** Setup 27 Des 2026 sempat menyimpan 1 dari 15 libur bawaan karena id kembar. Lengkapi lagi. */
+  async pulihkanLiburBawaan(): Promise<void> {
+    const rusak = await db.calendarEntries.filter((e) => !Number.isSafeInteger(e.id)).toArray();
+    for (const e of rusak) {
+      const ta = await db.academicYears.get(e.tahunAjaranId);
+      if (!ta) continue;
+      await db.calendarEntries.bulkPut(generateDefaultCalendar(ta.id, ta.label));
+      await db.calendarEntries.delete(e.id);
+      await tombstoneRepo.add("calendarEntries", e.id);
+    }
   },
 };
