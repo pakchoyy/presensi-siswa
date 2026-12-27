@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MessageCircle, Pencil, X } from "lucide-react";
+import { Sheet } from "@/components/shared/Sheet";
 import { useToast } from "@/components/shared/Toast";
 import { getWali, waNomor } from "@/lib/wali-kelas";
 import { classroomRepo } from "@/repositories/dexie/classroom.repo";
@@ -77,20 +78,18 @@ export function LaporWali({ kelas, namaKelas, namaSekolah, tanggal, siswa, statu
       </div>
 
       {edit && (
-        <div className="fixed inset-0 bg-black/60 z-[900] flex items-end lg:items-center justify-center p-2" onClick={() => setEdit(false)}>
-          <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] p-4 pb-6" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-3">
-              <div className="font-extrabold text-[0.95rem] text-[var(--text)]">Wali kelas {namaKelas}</div>
-              <button onClick={() => setEdit(false)} aria-label="Tutup" className="w-8 h-8 rounded-full bg-[var(--input-bg)] text-[var(--text-light)] border-none flex items-center justify-center cursor-pointer"><X size={16} /></button>
-            </div>
-            <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nama wali kelas</label>
-            <input value={nama} onChange={(e) => setNama(e.target.value)} maxLength={60} placeholder="Contoh: Bu Fenti" className="w-full mt-1 mb-3 px-3 py-[10px] rounded-[10px] border border-[var(--border)] bg-[var(--input-bg)] text-[var(--text)] text-[0.88rem]" />
-            <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nomor WhatsApp</label>
-            <input value={wa} onChange={(e) => setWa(e.target.value)} inputMode="tel" placeholder="08xxxxxxxxxx" className="w-full mt-1 mb-1 px-3 py-[10px] rounded-[10px] border border-[var(--border)] bg-[var(--input-bg)] text-[var(--text)] text-[0.88rem]" />
-            <p className="text-[0.66rem] text-[var(--text-light)] mt-1 mb-3">Ikut tersimpan di cloud bila sinkron aktif. Laporan dikirim lewat WhatsApp dari HP Bapak/Ibu.</p>
-            <button onClick={simpan} className="w-full min-h-[44px] rounded-xl text-white font-bold text-[0.88rem] border-none cursor-pointer" style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a)" }}>Simpan</button>
+        <Sheet label={`Wali kelas ${namaKelas}`} onClose={() => setEdit(false)}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="font-extrabold text-[0.95rem] text-[var(--text)]">Wali kelas {namaKelas}</div>
+            <button onClick={() => setEdit(false)} aria-label="Tutup" className="w-8 h-8 rounded-full bg-[var(--input-bg)] text-[var(--text-light)] border-none flex items-center justify-center cursor-pointer"><X size={16} /></button>
           </div>
-        </div>
+          <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nama wali kelas</label>
+          <input value={nama} onChange={(e) => setNama(e.target.value)} maxLength={60} placeholder="Contoh: Bu Fenti" className="w-full mt-1 mb-3 px-3 py-[10px] rounded-[10px] border border-[var(--border)] bg-[var(--input-bg)] text-[var(--text)] text-[0.88rem]" />
+          <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nomor WhatsApp</label>
+          <input value={wa} onChange={(e) => setWa(e.target.value)} inputMode="tel" placeholder="08xxxxxxxxxx" className="w-full mt-1 mb-1 px-3 py-[10px] rounded-[10px] border border-[var(--border)] bg-[var(--input-bg)] text-[var(--text)] text-[0.88rem]" />
+          <p className="text-[0.66rem] text-[var(--text-light)] mt-1 mb-3">Ikut tersimpan di cloud bila sinkron aktif. Laporan dikirim lewat WhatsApp dari HP Bapak/Ibu.</p>
+          <button onClick={simpan} className="w-full min-h-[44px] rounded-xl text-white font-bold text-[0.88rem] border-none cursor-pointer" style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a)" }}>Simpan</button>
+        </Sheet>
       )}
     </>
   );

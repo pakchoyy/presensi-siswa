@@ -38,7 +38,7 @@ captureAktivasiLink();
 const WizardSetup = lazy(() => import("@/components/wizard/WizardSetup").then((m) => ({ default: m.WizardSetup })));
 const BackupRestorePage = lazy(() => import("@/components/backup/BackupRestorePage").then((m) => ({ default: m.BackupRestorePage })));
 const PetunjukPage = lazy(() => import("@/components/guide/PetunjukPage").then((m) => ({ default: m.PetunjukPage })));
-const PengaturanPage = lazy(() => import("@/components/pro/PengaturanPage").then((m) => ({ default: m.PengaturanPage })));
+const PengaturanPage = lazy(() => import("@/components/pengaturan/PengaturanPage").then((m) => ({ default: m.PengaturanPage })));
 const UpgradePage = lazy(() => import("@/components/pro/UpgradePage").then((m) => ({ default: m.UpgradePage })));
 const CloudSettingsPage = lazy(() => import("@/components/pro/CloudSettingsPage").then((m) => ({ default: m.CloudSettingsPage })));
 const AffiliatePage = lazy(() => import("@/components/pro/AffiliatePage").then((m) => ({ default: m.AffiliatePage })));

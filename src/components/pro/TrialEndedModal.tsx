@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Sheet } from "@/components/shared/Sheet";
 import { bonusTrialUsed, startBonusTrial, BONUS_TRIAL_DAYS, cloudHapusDalamHari } from "@/lib/features";
 
 interface Props {
@@ -27,8 +28,8 @@ export function TrialEndedModal({ onLihatPaket }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-[600] bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-[var(--card-bg)] rounded-2xl p-5 max-w-[360px] w-full text-center" style={{ boxShadow: "var(--shadow-lg)" }}>
+    <Sheet label="Masa coba PRO selesai" tengah>
+      <div className="text-center">
         <div className="text-[2rem] mb-2">⏰</div>
         <h2 className="text-[1.05rem] font-extrabold text-[var(--text)] mb-1">Masa coba PRO selesai</h2>
         <p className="text-[0.85rem] text-[var(--text-light)] mb-4">
@@ -59,6 +60,6 @@ export function TrialEndedModal({ onLihatPaket }: Props) {
           Nanti saja
         </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

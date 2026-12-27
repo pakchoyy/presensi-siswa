@@ -5,10 +5,11 @@ import { syncService } from "@/services/sync.service";
 import { listCloudBackups, deleteCloudBackup } from "@/services/backup.service";
 import { useToast } from "@/components/shared/Toast";
 import { showConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { formatRelativeTime } from "@/lib/utils";
 import { useApp } from "@/contexts/AppContext";
 import { 
   ArrowLeft, Smartphone, Cloud, Upload, 
-  Trash2, Download, Clock, RefreshCw, AlertCircle, Info 
+  Trash2, Download, RefreshCw, AlertCircle 
 } from "lucide-react";
 import { PageName } from "@/types/enums";
 
@@ -20,7 +21,6 @@ export function CloudSettingsPage() {
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [activeDevices, setActiveDevices] = useState<any[]>([]);
   const [cloudBackups, setCloudBackups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,7 +74,7 @@ export function CloudSettingsPage() {
     if (!cloudEmail) return;
     const ok = await showConfirmDialog({
       title: "Tarik Data dari Cloud?",
-      message: "Semua data lokal akan DITIMPA dengan data dari cloud. Pastikan data di cloud sudah yang terbaru.",
+      message: "Data di cloud dimuat ke HP ini. Data yang lebih baru di HP ini tidak ditimpa.",
       confirmText: "Ya, Tarik",
       cancelText: "Batal",
       danger: true,
@@ -102,7 +102,7 @@ export function CloudSettingsPage() {
     if (!cloudEmail) return;
     const ok = await showConfirmDialog({
       title: "Upload Data ke Cloud?",
-      message: "Semua data di cloud akan DITIMPA dengan data lokal device ini. Data di device lain akan diganti.",
+      message: "Data di HP ini dikirim ke cloud dan ikut muncul di perangkat lain. Data yang lebih baru di cloud tidak ditimpa.",
       confirmText: "Ya, Upload",
       cancelText: "Batal",
       danger: true,
@@ -113,8 +113,7 @@ export function CloudSettingsPage() {
     try {
       syncService.resetSyncState();
       const uploaded = await syncService.initialUpload(cloudEmail);
-      toast(`✅ ${uploaded} data diupload ke cloud`, "success");
-      window.location.reload();
+      toast(uploaded > 0 ? `✅ ${uploaded} data diupload ke cloud` : "⚠️ Tidak ada data terkirim. Cek verifikasi email.", uploaded > 0 ? "success" : "info");
     } catch (error) {
       toast("❌ Gagal upload data ke cloud", "error");
     } finally {
@@ -122,10 +121,16 @@ export function CloudSettingsPage() {
     }
   };
 
-  const handleDeleteBackup = async (backupId: string) => {
+  const handleDeleteBackup = async (backupId: string, label: string) => {
     if (!cloudEmail) return;
+    const ok = await showConfirmDialog({
+      title: "Hapus Backup?",
+      message: <>Backup <b className="text-[var(--text)]">{label}</b> akan dihapus permanen.</>,
+      confirmText: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
     setDeleting(backupId);
-    setDeleteConfirmId(null);
     try {
       const success = await deleteCloudBackup(cloudEmail, backupId);
       if (success) {
@@ -226,58 +231,7 @@ export function CloudSettingsPage() {
         </div>
       </div>
 
-      {/* Manual Upload / Tarik */}
-      <div className="bg-[var(--card-bg)] rounded-xl border border-[var(--border)] p-[14px] mb-3">
-        <div className="text-[0.8rem] font-bold flex items-center gap-2 mb-2">
-          <Upload size={15} className="text-[#0ea5a0]" /> Upload & Tarik Manual
-        </div>
-        <div className="text-[0.68rem] text-[var(--text-light)] mb-3">
-          Upload data lokal ke cloud, atau tarik data dari cloud ke device ini.
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={async () => {
-              if (!cloudEmail) return;
-              setSyncing(true);
-              try {
-                const n = await syncService.initialUpload(cloudEmail);
-                toast(n > 0 ? `✅ ${n} data terkirim ke cloud` : "⚠️ Tidak ada data terkirim. Cek verifikasi email.");
-              } catch (error) {
-                toast("❌ Upload gagal. Coba lagi.");
-              } finally {
-                setSyncing(false);
-              }
-            }}
-            disabled={syncing}
-            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[10px] bg-[#0ea5a0] text-white font-bold text-[0.75rem] border-none cursor-pointer disabled:opacity-50"
-          >
-            <Upload size={13} /> {syncing ? "Memproses..." : "Upload ke Cloud"}
-          </button>
-          <button
-            onClick={async () => {
-              if (!cloudEmail) return;
-              setSyncing(true);
-              try {
-                const count = await syncService.downloadAll(cloudEmail);
-                if (count > 0) {
-                  toast(`✅ ${count} data dimuat — menyegarkan tampilan…`);
-                  setTimeout(() => window.location.reload(), 1500);
-                } else toast("⚠️ Tidak ada data diambil dari cloud.");
-              } catch (error) {
-                toast("❌ Tarik gagal. Coba lagi.");
-              } finally {
-                setSyncing(false);
-              }
-            }}
-            disabled={syncing}
-            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[10px] border border-[#0ea5a0] text-[#0ea5a0] font-bold text-[0.75rem] cursor-pointer bg-transparent disabled:opacity-50"
-          >
-            <Download size={13} /> {syncing ? "Memproses..." : "Tarik dari Cloud"}
-          </button>
-        </div>
-      </div>
-
-      {/* Sync Sekarang — with dropdown options */}
+      {/* Sinkron manual */}
       <div className="bg-[var(--card-bg)] rounded-xl border border-[var(--border)] p-[14px] mb-3">
         <div className="text-[0.8rem] font-bold flex items-center gap-2 mb-3">
           <RefreshCw size={15} className="text-[#0ea5a0]" /> Manual Sync
@@ -332,7 +286,7 @@ export function CloudSettingsPage() {
                   </div>
                 </div>
                 <button
-                  onClick={() => setDeleteConfirmId(backup._id)}
+                  onClick={() => handleDeleteBackup(backup._id, backup.label)}
                   disabled={deleting !== null}
                   className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg disabled:opacity-50 flex-shrink-0"
                   title="Hapus backup"
@@ -353,54 +307,6 @@ export function CloudSettingsPage() {
         )}
       </div>
       
-      {deleteConfirmId && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[1000] flex items-end lg:items-center justify-center animate-fade-in" onClick={() => setDeleteConfirmId(null)}>
-          <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up" onClick={(e) => e.stopPropagation()}>
-            <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-            <div className="text-[0.85rem] font-bold mb-2 text-center text-[#ef4444]">
-              Hapus Backup?
-            </div>
-            <p className="text-[var(--text-light)] text-[0.75rem] text-center mb-[14px]">
-              Backup <b className="text-[var(--text)]">{cloudBackups.find(b => b._id === deleteConfirmId)?.label || ""}</b> akan dihapus permanen.
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setDeleteConfirmId(null)}
-                className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                onClick={() => handleDeleteBackup(deleteConfirmId)}
-                disabled={deleting !== null}
-                className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] bg-[#ef4444] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {deleting === deleteConfirmId ? "Menghapus..." : "Hapus"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-}
-
-function formatRelativeTime(timestamp: number): string {
-  if (!timestamp) return "Unknown";
-  const now = Date.now();
-  const diff = now - timestamp;
-  const minutes = Math.floor(diff / 60000);
-  const hours = Math.floor(diff / 3600000);
-  const days = Math.floor(diff / 86400000);
-
-  if (minutes < 1) return "Baru saja";
-  if (minutes < 60) return `${minutes} menit lalu`;
-  if (hours < 24) return `${hours} jam lalu`;
-  return `${days} hari lalu`;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
-  return (bytes / 1048576).toFixed(1) + " MB";
 }

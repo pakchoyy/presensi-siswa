@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Download, Share, X } from "lucide-react";
+import { Sheet } from "./Sheet";
 import { DEFAULT_LOGO } from "@/lib/constants";
 
 const DISMISS_KEY = "bgy_install_later"; // sessionStorage: muncul lagi di kunjungan berikutnya
@@ -54,22 +55,12 @@ export function InstallPrompt() {
   if (!mode) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Install aplikasi"
-      className="fixed inset-0 z-[600] flex items-center justify-center p-6 bg-black/45 animate-fade-in"
-      onClick={later}
-    >
-      <div
-        className="relative w-full max-w-[340px] bg-[var(--card-bg)] rounded-3xl px-6 pt-7 pb-5 text-center"
-        style={{ boxShadow: "0 20px 50px rgba(0,0,0,.3)" }}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Sheet label="Install aplikasi" onClose={later} tengah>
+      <div className="relative text-center">
         <button
           onClick={later}
           aria-label="Tutup"
-          className="absolute top-2 right-2 w-10 h-10 flex items-center justify-center rounded-xl text-[var(--text-light)] bg-transparent border-none cursor-pointer"
+          className="absolute -top-3 -right-2 w-10 h-10 flex items-center justify-center rounded-xl text-[var(--text-light)] bg-transparent border-none cursor-pointer"
         >
           <X size={18} />
         </button>
@@ -100,6 +91,6 @@ export function InstallPrompt() {
           {mode === "ios" ? "Mengerti" : "Nanti saja"}
         </button>
       </div>
-    </div>
+    </Sheet>
   );
 }

@@ -17,6 +17,8 @@ import { siswaToImportResult } from "@/services/import.service";
 import type { ImportResult } from "@/services/import.service";
 import { Tier, PageName } from "@/types/enums";
 import { LIMITS, canUse } from "@/lib/features";
+import { AksiForm, Sheet } from "@/components/shared/Sheet";
+import { showConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { UpgradePrompt } from "@/components/pro/UpgradePrompt";
 
 function formatKelasLabel(namaKelas: string): string {
@@ -73,22 +75,16 @@ export function SiswaPage() {
   const [showModal, setShowModal] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [modalNama, setModalNama] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
   const [kelasCounts, setKelasCounts] = useState<Record<number, number>>({});
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [editTarget, setEditTarget] = useState<Student | null>(null);
   const [editNama, setEditNama] = useState("");
   const [editNisn, setEditNisn] = useState("");
   const [editJK, setEditJK] = useState<"L" | "P" | undefined>(undefined);
   const [editing, setEditing] = useState(false);
-  const [showDeleteAll, setShowDeleteAll] = useState(false);
-  const [deletingAll, setDeletingAll] = useState(false);
   const [showAddClassModal, setShowAddClassModal] = useState(false);
   const [newClassName, setNewClassName] = useState("");
   const [addingClass, setAddingClass] = useState(false);
-  const [deleteClassTarget, setDeleteClassTarget] = useState<Classroom | null>(null);
-  const [deletingClass, setDeletingClass] = useState(false);
   const [editClassTarget, setEditClassTarget] = useState<Classroom | null>(null);
   const [editClassName, setEditClassName] = useState("");
   const [editingClass, setEditingClass] = useState(false);
@@ -135,12 +131,15 @@ export function SiswaPage() {
     loadCounts();
   };
 
-  const handleDeleteClass = async () => {
-    if (!deleteClassTarget) return;
-    
-    setDeletingClass(true);
-    const cls = deleteClassTarget;
-    
+  const handleDeleteClass = async (cls: Classroom) => {
+    const ok = await showConfirmDialog({
+      title: `Hapus ${formatKelasLabel(cls.nama)}?`,
+      message: <>Semua data siswa di kelas ini <b className="text-[var(--text)]">({kelasCounts[cls.id] || 0} siswa)</b> akan dinonaktifkan. Riwayat presensi tetap tersimpan.</>,
+      confirmText: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
+
     try {
       // Validate cls.id before using it in Dexie queries
       if (!cls.id) {
@@ -162,13 +161,10 @@ export function SiswaPage() {
         setActiveClassroom(null);
       }
       await loadCounts();
-      setDeleteClassTarget(null);
       toast(`✅ Kelas ${formatKelasLabel(cls.nama)} berhasil dihapus`);
     } catch (error) {
       console.error('Delete class error:', error);
       toast('❌ Gagal menghapus kelas');
-    } finally {
-      setDeletingClass(false);
     }
   };
 
@@ -327,22 +323,21 @@ export function SiswaPage() {
     }
   };
 
-  const handleRemove = async () => {
-    if (!deleteTarget) return;
-    
-    setDeleting(true);
-    
+  const handleRemove = async (s: Student) => {
+    const ok = await showConfirmDialog({
+      title: `Hapus ${s.nama}?`,
+      message: "Riwayat presensi siswa ini akan tetap tersimpan sebagai data historis.",
+      confirmText: "Hapus",
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await studentRepo.softDelete(deleteTarget.id);
-      const kelasId = deleteTarget.kelasId;
-      setDeleteTarget(null);
-      await loadStudents(kelasId);
+      await studentRepo.softDelete(s.id);
+      await loadStudents(s.kelasId);
       await loadCounts();
       toast("Siswa dihapus");
-    } catch (error) {
+    } catch {
       toast("❌ Gagal menghapus siswa");
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -438,9 +433,14 @@ export function SiswaPage() {
   const handleDeleteAll = async () => {
     const targetKelas = selectedKelas || activeClassroom;
     if (!targetKelas) return;
-    
-    setDeletingAll(true);
-    
+    const ok = await showConfirmDialog({
+      title: "Hapus Semua Siswa?",
+      message: <><b className="text-[var(--text)]">{students.length} siswa</b> akan dihapus dari <b className="text-[var(--text)]">{targetKelas.nama}</b>. Riwayat presensi tetap tersimpan sebagai data historis.</>,
+      confirmText: "Hapus Semua",
+      danger: true,
+    });
+    if (!ok) return;
+
     try {
       // Query SEMUA siswa di kelas ini (termasuk yang statusAktif=false)
       const allStudents = await db.students
@@ -454,14 +454,11 @@ export function SiswaPage() {
       // NOTE: tanpa tombstones — soft-delete menyebar via data sync biasa, sehingga
       // tidak menghapus permanen data di device lain / cloud.
       
-      setShowDeleteAll(false);
       await loadStudents(targetKelas.id);
       await loadCounts();
       toast(`✅ ${allStudents.length} siswa berhasil dihapus`);
     } catch (error) {
       toast("❌ Gagal menghapus siswa");
-    } finally {
-      setDeletingAll(false);
     }
   };
 
@@ -637,7 +634,7 @@ export function SiswaPage() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setDeleteClassTarget(cls);
+                        handleDeleteClass(cls);
                       }}
                       className="w-8 h-8 rounded-full bg-red-500/10 active:bg-red-500 text-red-600 active:text-white transition-colors flex items-center justify-center"
                       title="Hapus Kelas"
@@ -670,123 +667,57 @@ export function SiswaPage() {
           </>
         )}
         
-        {/* Add Class Modal */}
-        {/* Delete Class Modal */}
-        {deleteClassTarget && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[1000] flex items-end lg:items-center justify-center animate-fade-in" onClick={() => setDeleteClassTarget(null)}>
-            <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up" onClick={(e) => e.stopPropagation()}>
-              <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-              <div className="text-[0.85rem] font-bold mb-2 text-center text-[#ef4444]">
-                Hapus {formatKelasLabel(deleteClassTarget.nama)}?
-              </div>
-              <p className="text-[var(--text-light)] text-[0.75rem] text-center mb-[14px]">
-                Semua data siswa di kelas ini <b className="text-[var(--text)]">({kelasCounts[deleteClassTarget.id] || 0} siswa)</b> akan dinonaktifkan. Riwayat presensi tetap tersimpan.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setDeleteClassTarget(null)}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleDeleteClass}
-                  disabled={deletingClass}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] bg-[#ef4444] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {deletingClass ? "Menghapus..." : "Hapus"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Edit Nama Kelas Modal */}
         {editClassTarget && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[1000] p-4 animate-fade-in" onClick={() => setEditClassTarget(null)}>
-            <div className="bg-[var(--card-bg)] rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-              <div className="text-[0.9rem] font-bold mb-4">Edit Nama Kelas</div>
-              <div className="mb-4">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-2 uppercase">
-                  Nama Kelas
-                </label>
-                <input
-                  type="text"
-                  value={editClassName}
-                  onChange={(e) => setEditClassName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleRenameClass()}
-                  placeholder="Contoh: 7A, XII IPA 1, Kelas 5"
-                  className="w-full px-3 py-2.5 border-[1.5px] border-[var(--border)] rounded-lg text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
-                  autoFocus
-                />
-                <div className="text-[0.65rem] text-[var(--text-light)] mt-1">
-                  Nama lama: <b>{editClassTarget.nama}</b>. Riwayat presensi kelas ini tidak berubah.
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setEditClassTarget(null)}
-                  className="flex-1 py-2.5 rounded-lg border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.8rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleRenameClass}
-                  disabled={editingClass || !editClassName.trim()}
-                  className="flex-1 py-2.5 rounded-lg text-white font-bold text-[0.8rem] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f)" }}
-                >
-                  {editingClass ? "Menyimpan..." : "Simpan"}
-                </button>
+          <Sheet label="Edit Nama Kelas" onClose={() => setEditClassTarget(null)}>
+            <div className="text-[0.85rem] font-bold mb-[14px] text-center">Edit Nama Kelas</div>
+            <div className="mb-4">
+              <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-2 uppercase">
+                Nama Kelas
+              </label>
+              <input
+                type="text"
+                value={editClassName}
+                onChange={(e) => setEditClassName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRenameClass()}
+                placeholder="Contoh: 7A, XII IPA 1, Kelas 5"
+                className="w-full px-3 py-2.5 border-[1.5px] border-[var(--border)] rounded-lg text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
+                autoFocus
+              />
+              <div className="text-[0.65rem] text-[var(--text-light)] mt-1">
+                Nama lama: <b>{editClassTarget.nama}</b>. Riwayat presensi kelas ini tidak berubah.
               </div>
             </div>
-          </div>
+            <AksiForm onBatal={() => setEditClassTarget(null)} onSimpan={handleRenameClass} sibuk={editingClass} nonaktif={!editClassName.trim()} />
+          </Sheet>
         )}
         
         {showAddClassModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[1000] p-4 animate-fade-in" onClick={() => setShowAddClassModal(false)}>
-            <div className="bg-[var(--card-bg)] rounded-xl p-6 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
-              <div className="text-[0.9rem] font-bold mb-4">Tambah Kelas Baru</div>              
-              <div className="mb-4">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-2 uppercase">
-                  Nama Kelas
-                </label>
-                <input
-                  type="text"
-                  value={newClassName}
-                  onChange={(e) => setNewClassName(e.target.value)}
-                  placeholder="Contoh: 7A, XII IPA 1, Kelas 5"
-                  className="w-full px-3 py-2.5 border-[1.5px] border-[var(--border)] rounded-lg text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
-                  autoFocus
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newClassName.trim()) {
-                      handleAddClass();
-                    }
-                  }}
-                />
-                <div className="text-[0.65rem] text-[var(--text-light)] mt-1">
-                  Akan otomatis diformat: "Kelas 7A", "Kelas XII IPA 1", dll.
-                </div>
-              </div>
-              
-              <div className="flex gap-2">
-                <button
-                  onClick={() => { setShowAddClassModal(false); setNewClassName(""); }}
-                  className="flex-1 py-2.5 rounded-lg border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.8rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleAddClass}
-                  disabled={addingClass || !newClassName.trim()}
-                  className="flex-1 py-2.5 rounded-lg text-white font-bold text-[0.8rem] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f)" }}
-                >
-                  {addingClass ? "Menambahkan..." : "Tambah"}
-                </button>
+          <Sheet label="Tambah Kelas Baru" onClose={() => setShowAddClassModal(false)}>
+            <div className="text-[0.85rem] font-bold mb-[14px] text-center">Tambah Kelas Baru</div>
+            <div className="mb-4">
+              <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-2 uppercase">
+                Nama Kelas
+              </label>
+              <input
+                type="text"
+                value={newClassName}
+                onChange={(e) => setNewClassName(e.target.value)}
+                placeholder="Contoh: 7A, XII IPA 1, Kelas 5"
+                className="w-full px-3 py-2.5 border-[1.5px] border-[var(--border)] rounded-lg text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newClassName.trim()) {
+                    handleAddClass();
+                  }
+                }}
+              />
+              <div className="text-[0.65rem] text-[var(--text-light)] mt-1">
+                Akan otomatis diformat: "Kelas 7A", "Kelas XII IPA 1", dll.
               </div>
             </div>
-          </div>
+            <AksiForm onBatal={() => { setShowAddClassModal(false); setNewClassName(""); }} onSimpan={handleAddClass} teks="Tambah" teksSibuk="Menambahkan..." sibuk={addingClass} nonaktif={!newClassName.trim()} />
+          </Sheet>
         )}
       </div>
     );
@@ -909,7 +840,7 @@ export function SiswaPage() {
 
       {students.length > 0 && (
         <button
-          onClick={() => setShowDeleteAll(true)}
+          onClick={() => handleDeleteAll()}
           className="w-full flex items-center justify-center gap-[6px] py-[8px] rounded-[10px] border-[1.5px] border-dashed border-[#ef4444]/40 text-[#ef4444] font-bold text-[0.76rem] cursor-pointer bg-transparent hover:bg-[#ef4444]/5 transition-colors mb-3"
         >
           <Trash2 size={14} />
@@ -963,7 +894,7 @@ export function SiswaPage() {
               <PenLine size={15} />
             </button>
             <button
-              onClick={() => setDeleteTarget(s)}
+              onClick={() => handleRemove(s)}
               className="h-8 w-[34px] rounded-lg border-[1.5px] border-[#ef4444] text-[#ef4444] flex items-center justify-center bg-transparent cursor-pointer flex-shrink-0"
             >
               <Trash2 size={15} />
@@ -974,225 +905,98 @@ export function SiswaPage() {
 
       {/* Modal Tambah */}
       {showModal && (
-        <>
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[600] flex items-end lg:items-center justify-center animate-fade-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowModal(false);
-            }}
-          >
-            <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up">
-              <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-              <div className="text-[0.85rem] font-bold mb-[14px] text-center">
-                Tambah Siswa Baru
-              </div>
-              <div className="mb-4">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase tracking-[0.4px]">
-                  Nama Siswa
-                </label>
-                <input
-                  type="text"
-                  value={modalNama}
-                  onChange={(e) => setModalNama(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSave()}
-                  placeholder="Nama lengkap siswa"
-                  className="w-full px-[11px] py-[10px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] text-[var(--text)] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] focus:shadow-[0_0_0_3px_rgba(14,165,160,0.12)] font-[inherit]"
-                  autoFocus
-                />
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setShowModal(false)}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleSave}
-                  disabled={saving}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f)" }}
-                >
-                  {saving ? "Menyimpan..." : "Simpan"}
-                </button>
-              </div>
-            </div>
+        <Sheet label="Tambah Siswa Baru" onClose={() => setShowModal(false)}>
+          <div className="text-[0.85rem] font-bold mb-[14px] text-center">
+            Tambah Siswa Baru
           </div>
-        </>
+          <div className="mb-4">
+            <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase tracking-[0.4px]">
+              Nama Siswa
+            </label>
+            <input
+              type="text"
+              value={modalNama}
+              onChange={(e) => setModalNama(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleSave()}
+              placeholder="Nama lengkap siswa"
+              className="w-full px-[11px] py-[10px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] text-[var(--text)] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] focus:shadow-[0_0_0_3px_rgba(14,165,160,0.12)] font-[inherit]"
+              autoFocus
+            />
+          </div>
+          <AksiForm onBatal={() => setShowModal(false)} onSimpan={handleSave} sibuk={saving} />
+        </Sheet>
       )}
 
       {/* Modal Edit Siswa */}
       {editTarget && (
-        <>
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[600] flex items-end lg:items-center justify-center animate-fade-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setEditTarget(null);
-            }}
-          >
-            <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up">
-              <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-              <div className="text-[0.85rem] font-bold mb-[14px] text-center">
-                Edit Siswa
-              </div>
-              
-              {/* Input Nama */}
-              <div className="mb-3">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
-                  Nama Lengkap
-                </label>
-                <input
-                  type="text"
-                  value={editNama}
-                  onChange={(e) => setEditNama(e.target.value)}
-                  placeholder="Nama siswa"
-                  className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
-                />
-              </div>
+        <Sheet label="Edit Siswa" onClose={() => setEditTarget(null)}>
+          <div className="text-[0.85rem] font-bold mb-[14px] text-center">
+            Edit Siswa
+          </div>
 
-              {/* Input NISN */}
-              <div className="mb-3">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
-                  NISN (Opsional)
-                </label>
-                <input
-                  type="text"
-                  value={editNisn}
-                  onChange={(e) => setEditNisn(e.target.value)}
-                  placeholder="10 digit NISN"
-                  maxLength={10}
-                  className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
-                />
-              </div>
+          {/* Input Nama */}
+          <div className="mb-3">
+            <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
+              Nama Lengkap
+            </label>
+            <input
+              type="text"
+              value={editNama}
+              onChange={(e) => setEditNama(e.target.value)}
+              placeholder="Nama siswa"
+              className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
+            />
+          </div>
 
-              {/* Jenis Kelamin */}
-              <div className="mb-4">
-                <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
-                  Jenis Kelamin (Opsional)
-                </label>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setEditJK("L")}
-                    className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
-                      editJK === "L" ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
-                    }`}
-                  >
-                    Laki-laki
-                  </button>
-                  <button
-                    onClick={() => setEditJK("P")}
-                    className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
-                      editJK === "P" ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
-                    }`}
-                  >
-                    Perempuan
-                  </button>
-                  <button
-                    onClick={() => setEditJK(undefined)}
-                    className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
-                      !editJK ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
-                    }`}
-                  >
-                    Tidak diisi
-                  </button>
-                </div>
-              </div>
+          {/* Input NISN */}
+          <div className="mb-3">
+            <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
+              NISN (Opsional)
+            </label>
+            <input
+              type="text"
+              value={editNisn}
+              onChange={(e) => setEditNisn(e.target.value)}
+              placeholder="10 digit NISN"
+              maxLength={10}
+              className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
+            />
+          </div>
 
-              {/* Buttons */}
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setEditTarget(null)}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleEdit}
-                  disabled={editing}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                  style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f)" }}
-                >
-                  {editing ? "Menyimpan..." : "Simpan"}
-                </button>
-              </div>
+          {/* Jenis Kelamin */}
+          <div className="mb-4">
+            <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
+              Jenis Kelamin (Opsional)
+            </label>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setEditJK("L")}
+                className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
+                  editJK === "L" ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
+                }`}
+              >
+                Laki-laki
+              </button>
+              <button
+                onClick={() => setEditJK("P")}
+                className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
+                  editJK === "P" ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
+                }`}
+              >
+                Perempuan
+              </button>
+              <button
+                onClick={() => setEditJK(undefined)}
+                className={`flex-1 py-[10px] rounded-[8px] border-[1.5px] text-[0.78rem] font-bold cursor-pointer ${
+                  !editJK ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]" : "border-[var(--border)] bg-[var(--input-bg)] text-[var(--text-light)]"
+                }`}
+              >
+                Tidak diisi
+              </button>
             </div>
           </div>
-        </>
-      )}
-
-      {/* Modal Hapus */}
-      {deleteTarget && (
-        <>
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[600] flex items-end lg:items-center justify-center animate-fade-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setDeleteTarget(null);
-            }}
-          >
-            <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up">
-              <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-              <div className="text-[0.85rem] font-bold mb-2 text-center">
-                Hapus {deleteTarget.nama}?
-              </div>
-              <p className="text-[var(--text-light)] text-[0.75rem] text-center mb-[14px]">
-                Riwayat presensi siswa ini akan tetap tersimpan sebagai data historis.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setDeleteTarget(null)}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleRemove}
-                  disabled={deleting}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] bg-[#ef4444] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {deleting ? "Menghapus..." : "Hapus"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Modal Hapus Semua */}
-      {showDeleteAll && (
-        <>
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[600] flex items-end lg:items-center justify-center animate-fade-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowDeleteAll(false);
-            }}
-          >
-            <div className="bg-[var(--card-bg)] rounded-t-2xl lg:rounded-2xl w-full max-w-[420px] mx-4 px-4 pt-[18px] pb-[22px] animate-slide-up">
-              <div className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-[14px]" />
-              <div className="text-[0.85rem] font-bold mb-2 text-center text-[#ef4444]">
-                Hapus Semua Siswa?
-              </div>
-              <p className="text-[var(--text-light)] text-[0.75rem] text-center mb-[14px]">
-                <b className="text-[var(--text)]">{students.length} siswa</b> akan dihapus dari <b className="text-[var(--text)]">{selectedKelas?.nama}</b>.<br/>
-                Riwayat presensi tetap tersimpan sebagai data historis.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setShowDeleteAll(false)}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] border-[1.5px] border-[var(--border)] bg-[var(--card-bg)] text-[var(--text)] font-bold text-[0.82rem] cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleDeleteAll}
-                  disabled={deletingAll}
-                  className="flex-1 flex items-center justify-center py-[10px] px-[14px] rounded-[10px] bg-[#ef4444] text-white font-bold text-[0.82rem] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {deletingAll ? "Menghapus..." : "Hapus Semua"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
+          <AksiForm onBatal={() => setEditTarget(null)} onSimpan={handleEdit} sibuk={editing} />
+        </Sheet>
       )}
 
       {upgradePrompt && (

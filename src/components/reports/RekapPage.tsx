@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/components/shared/Toast";
 import { attendanceService } from "@/services/attendance.service";
@@ -8,11 +8,11 @@ import type { Student, Classroom } from "@/types/entities";
 import { PageName } from "@/types/enums";
 import { STATUS_COLOR } from "@/lib/constants";
 import { todayStr, formatTanggalPendek } from "@/lib/utils";
-import { Filter, Table, FileText, FileSpreadsheet, ChevronDown, Lock, Users, AlertTriangle, Send } from "lucide-react";
+import { Filter, Table, FileText, FileSpreadsheet, Lock, Users, AlertTriangle, Send } from "lucide-react";
+import { PilihKelas, warnaKelas } from "@/components/shared/PilihKelas";
 import { isKelasLocked } from "@/lib/features";
 import { getAttention, ALPHA_ALERT_THRESHOLD, type AttentionItem } from "@/lib/attention";
 
-const CLASS_COLORS = ["#0ea5a0", "#f59e0b", "#8b5cf6", "#ef4444", "#3b82f6", "#10b981", "#f97316", "#ec4899"];
 
 const MONTH_LABELS = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -26,8 +26,6 @@ export function RekapPage() {
   const { toast } = useToast();
 
   const [tab, setTab] = useState<"bulanan" | "semester" | "rentang">("bulanan");
-  const [classDropdown, setClassDropdown] = useState(false);
-  const classRef = useRef<HTMLDivElement>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [rekap, setRekap] = useState<Record<number, Record<string, number>>>({});
   const [totalH, setTotalH] = useState(0);
@@ -135,16 +133,6 @@ export function RekapPage() {
     return () => window.removeEventListener("data-changed", handler);
   }, [loadRekap]);
 
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (classRef.current && !classRef.current.contains(e.target as Node)) {
-        setClassDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
   const exportableData = useMemo(() => {
     return students.map((student) => {
       const r = rekap[student.id] || { H: 0, S: 0, I: 0, A: 0, T: 0 };
@@ -240,11 +228,6 @@ export function RekapPage() {
     if (!availableYears.includes(y)) availableYears.push(y);
   }
 
-  const activeIdx = activeClassroom
-    ? classrooms.findIndex((c) => c.id === activeClassroom.id)
-    : -1;
-  const activeColor = activeIdx >= 0 ? CLASS_COLORS[activeIdx % CLASS_COLORS.length] : "#0ea5a0";
-
   return (
     <div className="flex-1 px-[14px] pt-[14px] pb-[calc(100px+var(--ticker-h,0px))] lg:pb-4">
       {/* Header */}
@@ -260,7 +243,7 @@ export function RekapPage() {
       {classrooms.length <= 4 ? (
         <div className="flex flex-wrap gap-[6px] mb-3">
           {classrooms.map((cls, i) => {
-            const cc = CLASS_COLORS[i % CLASS_COLORS.length];
+            const cc = warnaKelas(i);
             const isActive = activeClassroom?.id === cls.id;
             return (
               <button
@@ -276,36 +259,7 @@ export function RekapPage() {
           })}
         </div>
       ) : (
-        <div className="relative mb-3" ref={classRef}>
-          <button
-            onClick={() => setClassDropdown(!classDropdown)}
-            className="flex items-center gap-2 w-full px-[10px] py-[9px] bg-[var(--card-bg)] border border-[var(--border)] rounded-xl text-[0.78rem] font-semibold cursor-pointer"
-            style={{ borderLeft: `4px solid ${activeColor}`, background: `${activeColor}0d` }}
-          >
-            <span style={{ color: activeColor }}>{activeClassroom?.nama}</span>
-            <ChevronDown size={14} className="ml-auto text-[var(--text-light)]" />
-          </button>
-          {classDropdown && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-[var(--card-bg)] border border-[var(--border)] rounded-xl shadow-lg z-20 py-1 animate-slide-down">
-              {classrooms.map((cls, i) => {
-                const cc = CLASS_COLORS[i % CLASS_COLORS.length];
-                const isActive = activeClassroom?.id === cls.id;
-                return (
-                  <button
-                    key={cls.id}
-                    onClick={() => { setActiveClassroom(cls); setClassDropdown(false); }}
-                    className="block w-full text-left px-[14px] py-[9px] text-[0.8rem] font-semibold cursor-pointer border-none hover:opacity-90"
-                    style={{ borderLeft: `4px solid ${cc}`, background: isActive ? `${cc}1a` : "transparent" }}
-                  >
-                    <span style={{ color: isActive ? cc : undefined }}>{cls.nama}</span>
-                    {isActive && <span style={{ color: cc }}> ✓</span>}
-                    {isKelasLocked(cls.id, classrooms, tier) && <Lock size={11} className="inline ml-1 text-[var(--text-light)]" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <div className="mb-3"><PilihKelas /></div>
       )}
 
       {/* Tab selector */}

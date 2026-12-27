@@ -8,6 +8,7 @@ import { AttendanceStatus, CalendarEntryType, PageName } from "@/types/enums";
 import { db } from "@/repositories/dexie/db";
 import { DateNavigator } from "./DateNavigator";
 import { StudentRow } from "./StudentRow";
+import { PilihKelas } from "@/components/shared/PilihKelas";
 import { StatusSheet } from "./StatusSheet";
 import { RingkasanBar } from "@/components/layout/RingkasanBar";
 import { LaporWali } from "./LaporWali";
@@ -22,7 +23,6 @@ import { getAttention } from "@/lib/attention";
 import { Tier } from "@/types/enums";
 import { AnnouncementCard } from "@/components/shared/AnnouncementCard";
 
-const CLASS_COLORS = ["#0ea5a0", "#f59e0b", "#8b5cf6", "#ef4444", "#3b82f6", "#10b981", "#f97316", "#ec4899"];
 
 const BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
@@ -32,7 +32,7 @@ function isWeekend(dateStr: string): boolean {
 }
 
 export function PresensiPage() {
-  const { activeClassroom, tanggalAktif, setActivePage, classrooms, setActiveClassroom, teacher, tier, school } = useApp();
+  const { activeClassroom, tanggalAktif, setActivePage, classrooms, teacher, tier, school } = useApp();
   const { toast } = useToast();
 
   const [students, setStudents] = useState<Student[]>([]);
@@ -41,9 +41,7 @@ export function PresensiPage() {
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(false);
   const [dataReady, setDataReady] = useState(false);
-  const [classDropdown, setClassDropdown] = useState(false);
   const [searchSiswa, setSearchSiswa] = useState("");
-  const classRef = useRef<HTMLDivElement>(null);
 
   // Tren kehadiran bulan ini vs bulan lalu
   const [perhatian, setPerhatian] = useState(0);
@@ -193,16 +191,6 @@ export function PresensiPage() {
     const iv = setInterval(() => loadData(true), 10000);
     return () => clearInterval(iv);
   }, [isAbsenMandiri, isLibur, diLuarPeriode, loadData]);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (classRef.current && !classRef.current.contains(e.target as Node)) {
-        setClassDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
 
   useEffect(() => {
     academicYearRepo.getActive().then((ay) => {
@@ -367,10 +355,6 @@ export function PresensiPage() {
 
 
 
-  const activeIdx = activeClassroom
-    ? classrooms.findIndex((c) => c.id === activeClassroom.id)
-    : -1;
-  const activeColor = activeIdx >= 0 ? CLASS_COLORS[activeIdx % CLASS_COLORS.length] : "#0ea5a0";
 
   const counts: Record<AttendanceStatus, number> = {
     [AttendanceStatus.HADIR]: 0,
@@ -396,43 +380,15 @@ export function PresensiPage() {
         <DateNavigator />
 
         {classrooms.length > 1 && (
-          <div className="relative mb-3" ref={classRef}>
+          <div className="flex gap-2 mb-3">
+            <PilihKelas />
             <button
-              onClick={() => setClassDropdown(!classDropdown)}
-              className="flex items-center gap-2 w-full px-[10px] py-[9px] bg-[var(--card-bg)] border border-[var(--border)] rounded-xl text-[0.78rem] font-semibold cursor-pointer"
-              style={{ borderLeft: `4px solid ${activeColor}`, background: `${activeColor}0d` }}
+              onClick={() => setActivePage(PageName.SISWA)}
+              aria-label="Tambah kelas"
+              className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-bg)] text-[#0ea5a0] cursor-pointer"
             >
-              <span style={{ color: activeColor }}>{activeClassroom?.nama}</span>
-              <ChevronDown size={14} className="ml-auto text-[var(--text-light)]" />
+              <Plus size={16} />
             </button>
-            {classDropdown && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-[var(--card-bg)] border border-[var(--border)] rounded-xl shadow-lg z-[100] py-1 animate-slide-down">
-                {classrooms.map((cls, i) => {
-                  const cc = CLASS_COLORS[i % CLASS_COLORS.length];
-                  const isActive = activeClassroom?.id === cls.id;
-                  return (
-                    <button
-                      key={cls.id}
-                      onClick={() => { setActiveClassroom(cls); setClassDropdown(false); }}
-                      className="block w-full text-left px-[14px] py-[9px] text-[0.8rem] font-semibold cursor-pointer border-none hover:opacity-90"
-                      style={{ borderLeft: `4px solid ${cc}`, background: isActive ? `${cc}1a` : "transparent" }}
-                    >
-                      <span style={{ color: isActive ? cc : undefined }}>{cls.nama}</span>
-                      {isActive && <span style={{ color: cc }}> ✓</span>}
-                      {isKelasLocked(cls.id, classrooms, tier) && <Lock size={12} className="inline ml-1 text-[var(--text-light)]" />}
-                    </button>
-                  );
-                })}
-                <div className="border-t border-[var(--border)] mt-1 pt-1">
-                  <button
-                    onClick={() => { setActivePage(PageName.SISWA); setClassDropdown(false); }}
-                    className="flex items-center gap-1 w-full text-left px-[14px] py-[9px] text-[0.75rem] font-semibold text-[#0ea5a0] cursor-pointer border-none bg-transparent hover:bg-[var(--input-bg)]"
-                  >
-                    <Plus size={13} /> Tambah Kelas
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         )}
 
@@ -734,13 +690,14 @@ export function PresensiPage() {
 
         </div>
 
-        <StatusSheet
-          isOpen={!!selectedStudent}
-          onClose={() => setSelectedStudent(null)}
-          onSelect={handleSelectStatus}
-          studentName={selectedStudent?.nama || ""}
-          initialCatatan={selectedStudent ? getCatatan(selectedStudent.id) : undefined}
-        />
+        {selectedStudent && (
+          <StatusSheet
+            onClose={() => setSelectedStudent(null)}
+            onSelect={handleSelectStatus}
+            studentName={selectedStudent.nama}
+            initialCatatan={getCatatan(selectedStudent.id)}
+          />
+        )}
       </div>
 
       {showQrScanner && (

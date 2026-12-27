@@ -1,4 +1,4 @@
-import { useState, createContext, useContext, useCallback, useRef, type ReactNode, type PointerEvent } from "react";
+import { useState, createContext, useContext, useCallback, useLayoutEffect, useRef, type ReactNode, type PointerEvent } from "react";
 import { CheckCircle2, AlertTriangle, XCircle, Info, Loader2 } from "lucide-react";
 
 type ToastType = "success" | "error" | "info" | "warning" | "loading";
@@ -94,6 +94,16 @@ function ToastCard({ t, onClose }: { t: ToastItem; onClose: () => void }) {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
+  const wadah = useRef<HTMLDivElement>(null);
+
+  // Popup (<dialog>) selalu paling depan; naikkan pesan ke atasnya lewat popover.
+  const terbaru = toasts[toasts.length - 1]?.id;
+  useLayoutEffect(() => {
+    const el = wadah.current;
+    if (!terbaru || !el?.showPopover || !document.querySelector("dialog[open]")) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    el.showPopover();
+  }, [terbaru]);
 
   const remove = useCallback((id: number) => {
     setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
@@ -111,8 +121,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={{ toast }}>
       {children}
       <div
+        ref={wadah}
+        {...{ popover: "manual" }}
         aria-live="polite"
-        className="fixed left-1/2 -translate-x-1/2 z-[1000] flex flex-col gap-2 w-[min(92%,420px)] pointer-events-none"
+        className="fixed inset-auto left-1/2 -translate-x-1/2 z-[1000] overflow-visible border-none bg-transparent flex flex-col gap-2 w-[min(92%,420px)] pointer-events-none"
         style={{ top: "calc(env(safe-area-inset-top, 0px) + 12px)" }}
       >
         {toasts.map((t) => (

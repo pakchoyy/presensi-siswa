@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "@/contexts/AppContext";
+import { Sheet } from "@/components/shared/Sheet";
 import { useToast } from "@/components/shared/Toast";
 import { OtpVerify } from "@/components/auth/OtpVerify";
 import { licenseService, type AffiliateDashboard, type AffiliateInfo } from "@/services/license.service";
@@ -296,23 +297,21 @@ function WithdrawSheet({ dash, defaultName, onClose, onDone }: { dash: Affiliate
 
   const input = "w-full mt-1 mb-3 px-3 py-[11px] rounded-[10px] border border-[var(--border)] bg-[var(--input-bg)] text-[var(--text)] text-[0.88rem]";
   return (
-    <div className="fixed inset-0 z-[900] bg-black/55 flex items-end lg:items-center justify-center p-2" onClick={busy ? undefined : onClose}>
-      <div className="bg-[var(--card-bg)] w-full max-w-[420px] rounded-t-2xl lg:rounded-2xl px-4 pt-4 pb-5 animate-slide-up" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-1">
-          <div className="text-[1rem] font-extrabold text-[var(--text)]">Tarik Dana</div>
-          <button onClick={onClose} aria-label="Tutup" className="w-10 h-10 flex items-center justify-center rounded-full bg-[var(--input-bg)] text-[var(--text-light)] border-none cursor-pointer"><X size={16} /></button>
-        </div>
-        <p className="text-[0.78rem] text-[var(--text-light)] mt-0 mb-3">Seluruh saldo <b className="text-[var(--text)]">Rp{dash.saldo.toLocaleString("id-ID")}</b> akan diajukan. Setelah itu WhatsApp admin terbuka dengan pesan siap kirim.</p>
-        <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nama penerima</label>
-        <input value={nama} onChange={(e) => setNama(e.target.value)} maxLength={80} className={input} />
-        <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Transfer ke (bank / e-wallet + nomor)</label>
-        <input value={tujuan} onChange={(e) => setTujuan(e.target.value)} maxLength={160} placeholder="DANA 0812xxxx / BRI 1234xxxx" className={input} />
-        {error && <div className="mb-3 text-[0.75rem] text-[#dc2626] bg-[#dc2626]/10 rounded-[8px] px-3 py-2">{error}</div>}
-        <button onClick={submit} disabled={busy} className="w-full min-h-[48px] rounded-xl text-white font-bold text-[0.9rem] border-none cursor-pointer disabled:opacity-60" style={{ background: "#16a34a" }}>
-          {busy ? "Mengajukan..." : "Ajukan & kirim ke WhatsApp admin"}
-        </button>
+    <Sheet label="Tarik Dana" onClose={busy ? undefined : onClose}>
+      <div className="flex items-center justify-between mb-1">
+        <div className="text-[1rem] font-extrabold text-[var(--text)]">Tarik Dana</div>
+        <button onClick={onClose} aria-label="Tutup" className="w-10 h-10 flex items-center justify-center rounded-full bg-[var(--input-bg)] text-[var(--text-light)] border-none cursor-pointer"><X size={16} /></button>
       </div>
-    </div>
+      <p className="text-[0.78rem] text-[var(--text-light)] mt-0 mb-3">Seluruh saldo <b className="text-[var(--text)]">Rp{dash.saldo.toLocaleString("id-ID")}</b> akan diajukan. Setelah itu WhatsApp admin terbuka dengan pesan siap kirim.</p>
+      <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Nama penerima</label>
+      <input value={nama} onChange={(e) => setNama(e.target.value)} maxLength={80} className={input} />
+      <label className="text-[0.72rem] font-semibold text-[var(--text-light)]">Transfer ke (bank / e-wallet + nomor)</label>
+      <input value={tujuan} onChange={(e) => setTujuan(e.target.value)} maxLength={160} placeholder="DANA 0812xxxx / BRI 1234xxxx" className={input} />
+      {error && <div className="mb-3 text-[0.75rem] text-[#dc2626] bg-[#dc2626]/10 rounded-[8px] px-3 py-2">{error}</div>}
+      <button onClick={submit} disabled={busy} className="w-full min-h-[48px] rounded-xl text-white font-bold text-[0.9rem] border-none cursor-pointer disabled:opacity-60" style={{ background: "#16a34a" }}>
+        {busy ? "Mengajukan..." : "Ajukan & kirim ke WhatsApp admin"}
+      </button>
+    </Sheet>
   );
 }
 

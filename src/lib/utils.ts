@@ -89,3 +89,13 @@ export function getActiveDays(teacher?: { hariAktifMode?: string; hariAktifCusto
 export function isDayActive(day: number, teacher?: { hariAktifMode?: string; hariAktifCustom?: string }): boolean {
   return getActiveDays(teacher).includes(day);
 }
+
+/** Contoh: "baru saja", "5 menit lalu", "2 hari lalu". */
+export function formatRelativeTime(ts: number): string {
+  if (!ts) return "belum pernah";
+  const menit = Math.floor((Date.now() - ts) / 60000);
+  if (menit < 1) return "baru saja";
+  if (menit < 60) return `${menit} menit lalu`;
+  const jam = Math.floor(menit / 60);
+  return jam < 24 ? `${jam} jam lalu` : `${Math.floor(jam / 24)} hari lalu`;
+}

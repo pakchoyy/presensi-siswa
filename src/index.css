@@ -80,6 +80,11 @@ body {
   }
 }
 
+/* Halaman di belakang popup tidak ikut tergulir */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 0;
