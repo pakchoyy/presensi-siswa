@@ -10,12 +10,12 @@ const GUIDES = [
   {
     icon: Upload,
     title: "Siswa & Import Excel",
-    desc: "Buka <b>Siswa</b>. Tambah siswa satu per satu, atau download template Excel lalu upload. Kolom <b>Kelas</b> otomatis membuat kelas baru sesuai batas paket.",
+    desc: "Buka <b>Siswa</b>. Tambah siswa satu per satu, atau download template Excel lalu upload. Kolom <b>Kelas</b> otomatis membuat kelas baru sesuai batas paket. <b>No. WA Orang Tua</b> boleh dikosongkan.",
   },
   {
     icon: BarChart3,
     title: "Rekap & Export",
-    desc: "Buka <b>Rekap</b>. Pilih kelas, lalu periode <b>Bulanan</b>, <b>Semester</b>, atau <b>Rentang</b> tanggal. Ekspor ke <b>PDF</b> atau <b>Excel</b> untuk laporan.",
+    desc: "Buka <b>Rekap</b>. Pilih kelas, lalu periode <b>Bulanan</b>, <b>Semester</b>, atau <b>Rentang</b> tanggal. Ekspor ke <b>PDF</b> atau <b>Excel</b> untuk laporan. Ketuk ikon WhatsApp di baris siswa untuk mengirim rekap anak itu ke orang tuanya.",
   },
   {
     icon: Calendar,

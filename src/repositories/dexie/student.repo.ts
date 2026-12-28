@@ -48,6 +48,7 @@ export const studentRepo = {
         nama: student.nama,
         nisn: student.nisn || match.nisn,
         jenisKelamin: student.jenisKelamin || match.jenisKelamin,
+        noWaOrtu: student.noWaOrtu || match.noWaOrtu,
         statusAktif: true,
         urutan: student.urutan,
         diubahPada: Date.now(),

@@ -8,9 +8,10 @@ import type { Student, Classroom } from "@/types/entities";
 import { PageName } from "@/types/enums";
 import { STATUS_COLOR } from "@/lib/constants";
 import { todayStr, formatTanggalPendek } from "@/lib/utils";
-import { Filter, Table, FileText, FileSpreadsheet, Lock, Users, AlertTriangle, Send } from "lucide-react";
+import { Filter, Table, FileText, FileSpreadsheet, Lock, Users, AlertTriangle, Send, MessageCircle } from "lucide-react";
 import { PilihKelas, warnaKelas } from "@/components/shared/PilihKelas";
 import { isKelasLocked } from "@/lib/features";
+import { waNomor } from "@/lib/wali-kelas";
 import { getAttention, ALPHA_ALERT_THRESHOLD, type AttentionItem } from "@/lib/attention";
 
 
@@ -168,6 +169,23 @@ export function RekapPage() {
     lines.push("", "_Dibuat dengan Presensi Yuk — presiswa.bantuguruyuk.web.id_");
     const text = lines.filter((l, i) => !(l === "" && lines[i - 1] === "")).join("\n");
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+
+  // Pesan untuk orang tua: hanya data anak ini. Tanpa nomor, WhatsApp meminta guru memilih kontak.
+  const kirimKeOrtu = (d: (typeof exportableData)[number]) => {
+    const text = [
+      "*Rekap Kehadiran*",
+      `Nama: ${d.student.nama}`,
+      `Periode: ${dateRange.label}`,
+      "",
+      `Hadir: ${d.H}`,
+      `Sakit: ${d.S}`,
+      `Izin: ${d.I}`,
+      `Alpa: ${d.A}`,
+      `Terlambat: ${d.T}`,
+      `Persentase kehadiran: ${d.persen}%`,
+    ].join("\n");
+    window.open(`https://wa.me/${waNomor(d.student.noWaOrtu || "")}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
 
   const focusStudent = (id: number) => {
@@ -434,12 +452,13 @@ export function RekapPage() {
                 <th className="py-[7px] px-[5px] text-center font-semibold text-[10px] text-[var(--text-light)] uppercase border-b border-[var(--border)]" style={{ color: STATUS_COLOR.A }}>A</th>
                 <th className="py-[7px] px-[5px] text-center font-semibold text-[10px] text-[var(--text-light)] uppercase border-b border-[var(--border)]" style={{ color: STATUS_COLOR.T }}>T</th>
                 <th className="py-[7px] px-[5px] text-center font-semibold text-[10px] text-[var(--text-light)] uppercase border-b border-[var(--border)]">%</th>
+                <th className="py-[7px] px-[2px] text-center font-semibold text-[10px] text-[var(--text-light)] uppercase border-b border-[var(--border)]">WA</th>
               </tr>
             </thead>
             <tbody>
               {students.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-[var(--text-light)] text-[0.75rem] py-[18px] text-center">
+                  <td colSpan={8} className="text-[var(--text-light)] text-[0.75rem] py-[18px] text-center">
                     <Users size={22} className="mx-auto mb-1 opacity-60" />
                     <div className="mb-2">Belum ada siswa di kelas ini</div>
                     <button onClick={() => setActivePage(PageName.SISWA)} className="px-3 py-[6px] rounded-lg bg-[#0ea5a0] text-white font-bold text-[0.72rem] border-none cursor-pointer">Tambah Siswa</button>
@@ -455,6 +474,15 @@ export function RekapPage() {
                     <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)]">{d.A}</td>
                     <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)]">{d.T}</td>
                     <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)] font-bold" style={{ color: d.persen >= 90 ? "#16a34a" : d.persen >= 75 ? "#b45309" : "#dc2626" }}>{d.persen}%</td>
+                    <td className="px-[2px] text-center border-b border-[var(--border)]">
+                      <button
+                        onClick={() => kirimKeOrtu(d)}
+                        aria-label={`Kirim rekap ${d.student.nama} ke WhatsApp`}
+                        className="w-[36px] h-[36px] inline-flex items-center justify-center border-none bg-transparent text-[#16a34a] cursor-pointer"
+                      >
+                        <MessageCircle size={18} />
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -467,6 +495,7 @@ export function RekapPage() {
                   <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)]">{totalA}</td>
                   <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)]">{totalT}</td>
                   <td className="py-[7px] px-[5px] text-center border-b border-[var(--border)]" style={{ color: "#16a34a" }}>{rataKelas}%</td>
+                  <td className="border-b border-[var(--border)]" />
                 </tr>
               )}
             </tbody>

@@ -488,6 +488,7 @@ function buildCloudRow(table: string, row: any, now: number): Record<string, any
         nama: row.nama,
         nisn: row.nisn || null,
         jenis_kelamin: row.jenisKelamin || null,
+        no_wa_ortu: row.noWaOrtu || null,
         urutan: row.urutan || 0,
         status_aktif: !!row.statusAktif,
         absen_token: row.absenToken || null,

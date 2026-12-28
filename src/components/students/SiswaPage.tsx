@@ -3,6 +3,7 @@ import { resolveLogo } from "@/lib/constants";
 import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/components/shared/Toast";
 import { Search, UserPlus, Trash2, FileSpreadsheet, ArrowLeft, Users, GraduationCap, PenLine, Lightbulb, Link2, Copy, Check, Share2, QrCode, Download, Lock } from "lucide-react";
+import { rapikanWa } from "@/lib/wali-kelas";
 import { ImportExcel } from "@/components/import/ImportExcel";
 import { triggerAutoSync } from "@/hooks/useAutoSync";
 import { studentRepo } from "@/repositories/dexie/student.repo";
@@ -75,11 +76,13 @@ export function SiswaPage() {
   const [showModal, setShowModal] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [modalNama, setModalNama] = useState("");
+  const [modalWa, setModalWa] = useState("");
   const [kelasCounts, setKelasCounts] = useState<Record<number, number>>({});
   const [saving, setSaving] = useState(false);
   const [editTarget, setEditTarget] = useState<Student | null>(null);
   const [editNama, setEditNama] = useState("");
   const [editNisn, setEditNisn] = useState("");
+  const [editWa, setEditWa] = useState("");
   const [editJK, setEditJK] = useState<"L" | "P" | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [showAddClassModal, setShowAddClassModal] = useState(false);
@@ -179,6 +182,10 @@ export function SiswaPage() {
       toast("Nama siswa belum diisi");
       return;
     }
+    if (modalWa.trim() && !rapikanWa(modalWa)) {
+      toast("No. WA orang tua tidak valid");
+      return;
+    }
     
     if (students.length >= limits.siswaPerKelas) {
       setUpgradePrompt(`Batas tier ${tier}: maksimal ${limits.siswaPerKelas} siswa per kelas.`);
@@ -193,6 +200,7 @@ export function SiswaPage() {
         id: generateId(),
         kelasId: targetKelas.id,
         nama,
+        noWaOrtu: rapikanWa(modalWa),
         urutan: students.length + 1,
         statusAktif: true,
         dibuatPada: now,
@@ -202,6 +210,7 @@ export function SiswaPage() {
       // (bukan bikin baris baru) supaya riwayat absensi lama tidak terputus.
       await studentRepo.addOrRestore(s);
       setModalNama("");
+      setModalWa("");
       setShowModal(false);
       await loadStudents(targetKelas.id);
       await loadCounts();
@@ -266,6 +275,7 @@ export function SiswaPage() {
           nama: s.nama || match.nama,
           nisn: s.nisn || match.nisn,
           jenisKelamin: s.jenisKelamin || match.jenisKelamin,
+          noWaOrtu: s.noWaOrtu || match.noWaOrtu,
           diubahPada: timestamp(),
         };
         await studentRepo.save(updated);
@@ -300,6 +310,10 @@ export function SiswaPage() {
       toast("Nama siswa tidak boleh kosong");
       return;
     }
+    if (editWa.trim() && !rapikanWa(editWa)) {
+      toast("No. WA orang tua tidak valid");
+      return;
+    }
     
     setEditing(true);
     
@@ -309,6 +323,7 @@ export function SiswaPage() {
         nama: editNama.trim(),
         nisn: editNisn.trim() || undefined,
         jenisKelamin: editJK,
+        noWaOrtu: rapikanWa(editWa),
         diubahPada: timestamp(),
       };
       
@@ -887,6 +902,7 @@ export function SiswaPage() {
                 setEditTarget(s);
                 setEditNama(s.nama);
                 setEditNisn(s.nisn || "");
+                setEditWa(s.noWaOrtu || "");
                 setEditJK(s.jenisKelamin);
               }}
               className="h-8 w-[34px] rounded-lg border-[1.5px] border-[#0ea5a0] text-[#0ea5a0] flex items-center justify-center bg-transparent cursor-pointer flex-shrink-0"
@@ -921,6 +937,19 @@ export function SiswaPage() {
               placeholder="Nama lengkap siswa"
               className="w-full px-[11px] py-[10px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] text-[var(--text)] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] focus:shadow-[0_0_0_3px_rgba(14,165,160,0.12)] font-[inherit]"
               autoFocus
+            />
+          </div>
+          <div className="mb-4">
+            <label htmlFor="tambah-wa-ortu" className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
+              No. WA Orang Tua (Opsional)
+            </label>
+            <input
+              id="tambah-wa-ortu"
+              type="tel"
+              value={modalWa}
+              onChange={(e) => setModalWa(e.target.value)}
+              placeholder="08xxxxxxxxxx"
+              className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
             />
           </div>
           <AksiForm onBatal={() => setShowModal(false)} onSimpan={handleSave} sibuk={saving} />
@@ -959,6 +988,21 @@ export function SiswaPage() {
               onChange={(e) => setEditNisn(e.target.value)}
               placeholder="10 digit NISN"
               maxLength={10}
+              className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
+            />
+          </div>
+
+          {/* No. WA orang tua */}
+          <div className="mb-3">
+            <label htmlFor="edit-wa-ortu" className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase">
+              No. WA Orang Tua (Opsional)
+            </label>
+            <input
+              id="edit-wa-ortu"
+              type="tel"
+              value={editWa}
+              onChange={(e) => setEditWa(e.target.value)}
+              placeholder="08xxxxxxxxxx"
               className="w-full px-[11px] py-[9px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] font-[inherit]"
             />
           </div>

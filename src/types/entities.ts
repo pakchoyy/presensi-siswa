@@ -52,6 +52,7 @@ export interface Student {
   nama: string;
   nisn?: string;
   jenisKelamin?: "L" | "P";
+  noWaOrtu?: string;
   urutan: number;
   statusAktif: boolean;
   absenToken?: string;

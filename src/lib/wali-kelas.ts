@@ -18,3 +18,9 @@ export function waNomor(raw: string): string {
   else if (n.startsWith("8")) n = "62" + n;
   return /^62\d{8,13}$/.test(n) ? n : "";
 }
+
+/** Bentuk simpan nomor WA (08xx); undefined bila kosong atau tidak masuk akal. */
+export function rapikanWa(raw: string): string | undefined {
+  const n = waNomor(raw);
+  return n ? "0" + n.slice(2) : undefined;
+}

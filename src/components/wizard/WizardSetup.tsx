@@ -2,7 +2,7 @@ import { CLOUD_PROMPT_KEY } from "@/components/layout/CloudVerifyBanner";
 import { useState, useEffect } from "react";
 import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/components/shared/Toast";
-import { setupService, type SetupData } from "@/services/setup.service";
+import { setupService, type SetupData, type SetupSiswa } from "@/services/setup.service";
 import { classroomRepo } from "@/repositories/dexie/classroom.repo";
 import { schoolRepo } from "@/repositories/dexie/school.repo";
 import { teacherRepo } from "@/repositories/dexie/teacher.repo";
@@ -31,7 +31,7 @@ export function WizardSetup() {
   const [tahunAjaran, setTahunAjaran] = useState("2026/2027");
   const [semester, setSemester] = useState<Semester>(Semester.GANJIL);
   const [namaKelas, setNamaKelas] = useState("");
-  const [siswaList, setSiswaList] = useState<{ id: number; nama: string }[]>([]);
+  const [siswaList, setSiswaList] = useState<(SetupSiswa & { id: number })[]>([]);
   const [siswaInput, setSiswaInput] = useState("");
   const [hariAktif, setHariAktif] = useState<HariAktif>(HariAktif.SENIN_SABTU);
 
@@ -124,7 +124,7 @@ export function WizardSetup() {
       tahunAjaran: tahunAjaran.trim(),
       semester,
       namaKelas: namaKelas.trim(),
-      siswa: siswaList.map((s) => ({ nama: s.nama })),
+      siswa: siswaList,
     };
 
     await setupService.executeSetup(data);
@@ -315,6 +315,9 @@ export function WizardSetup() {
                 const newSiswa = result.students.map((s, i) => ({
                   id: generateId() + i,
                   nama: s.nama,
+                  nisn: s.nisn,
+                  jenisKelamin: s.jenisKelamin,
+                  noWaOrtu: s.noWaOrtu,
                 }));
                 setSiswaList((prev) => [...prev, ...newSiswa]);
               }}

@@ -14,6 +14,8 @@ import { timestamp, generateId } from "@/lib/utils";
 
 const ADMIN_EMAILS = ["pulsachoy@gmail.com", "choiruddin2410@gmail.com"];
 
+export type SetupSiswa = Pick<Student, "nama" | "nisn" | "jenisKelamin" | "noWaOrtu">;
+
 export interface SetupData {
   sekolah: string;
   jenjang: Jenjang;
@@ -22,7 +24,7 @@ export interface SetupData {
   tahunAjaran: string;
   semester: Semester;
   namaKelas: string;
-  siswa: { nama: string }[];
+  siswa: SetupSiswa[];
 }
 
 export const setupService = {
@@ -100,6 +102,9 @@ export const setupService = {
         id: generateId() + i,
         kelasId: classroom.id,
         nama: s.nama,
+        nisn: s.nisn,
+        jenisKelamin: s.jenisKelamin,
+        noWaOrtu: s.noWaOrtu,
         urutan: i + 1,
         statusAktif: true,
         dibuatPada: now,
