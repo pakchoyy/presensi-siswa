@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { resolveLogo } from "@/lib/constants";
+import type { KartuQrOptions } from "@/lib/qr-card";
+import { KartuQrSheet } from "@/components/students/KartuQrSheet";
 import { useApp } from "@/contexts/AppContext";
 import { useToast } from "@/components/shared/Toast";
 import { Search, UserPlus, Trash2, FileSpreadsheet, ArrowLeft, Users, GraduationCap, PenLine, Lightbulb, Link2, Copy, Check, Share2, QrCode, Download, Lock } from "lucide-react";
@@ -51,7 +52,7 @@ function formatKelasLabel(namaKelas: string): string {
 }
 
 export function SiswaPage() {
-  const { activeClassroom, classrooms, teacher, school, refreshClassrooms, setActiveClassroom, setActivePage, tier: appTier } = useApp();
+  const { activeClassroom, classrooms, teacher, refreshClassrooms, setActiveClassroom, setActivePage, tier: appTier } = useApp();
   const tier = appTier;
   const canPjj = canUse("pjj_mode", tier);
   const canBulkUpdate = canUse("bulk_update", tier);
@@ -96,6 +97,7 @@ export function SiswaPage() {
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [togglingAbsen, setTogglingAbsen] = useState(false);
   const [generatingQr, setGeneratingQr] = useState(false);
+  const [showKartuQr, setShowKartuQr] = useState(false);
 
   const loadCounts = useCallback(async () => {
     const counts: Record<number, number> = {};
@@ -536,7 +538,7 @@ export function SiswaPage() {
     }
   };
 
-  const handleCetakQr = async () => {
+  const handleCetakQr = async (opsi: KartuQrOptions) => {
     const targetKelas = selectedKelas || activeClassroom;
     if (!targetKelas || students.length === 0) { toast("Belum ada siswa"); return; }
     setGeneratingQr(true);
@@ -568,13 +570,9 @@ export function SiswaPage() {
 
       // 4. Generate PDF kartu QR dengan URL
       const { generateQrCardsPdf } = await import("@/lib/qr-card");
-      const doc = await generateQrCardsPdf(studentsWithToken, {
-        namaKelas: formatKelasLabel(targetKelas.nama),
-        namaSekolah: school?.nama,
-        logoUrl: resolveLogo(school?.logoUrl),
-        baseUrl: window.location.origin,
-      });
+      const doc = await generateQrCardsPdf(studentsWithToken, opsi);
       doc.save(`Kartu_QR_${targetKelas.nama}.pdf`);
+      setShowKartuQr(false);
       toast(`✅ ${studentsWithToken.length} kartu QR siap — scan pakai kamera HP langsung buka pilih status`);
     } catch {
       toast("❌ Gagal membuat kartu QR");
@@ -808,15 +806,14 @@ export function SiswaPage() {
             <QrCode size={14} className="text-[#0ea5a0]" /> Kartu QR Presensi
           </div>
           <div className="text-[0.68rem] text-[var(--text-light)] mb-2">
-            Cetak kartu QR untuk di-scan saat presensi. 1 kartu per siswa, format A4.
+            Cetak kartu QR untuk di-scan saat presensi. Warna dan logonya bisa diatur.
           </div>
           <button
-            onClick={handleCetakQr}
-            disabled={generatingQr}
+            onClick={() => setShowKartuQr(true)}
             className="w-full flex items-center justify-center gap-2 py-[9px] rounded-[10px] text-white font-bold text-[0.78rem] disabled:opacity-50"
             style={{ background: "linear-gradient(135deg, #0ea5a0, #0d7a8a, #2d6a7f)" }}
           >
-            <Download size={14} /> {generatingQr ? "Membuat PDF..." : `Cetak Kartu QR (${students.length} siswa)`}
+            <Download size={14} /> Cetak Kartu QR ({students.length} siswa)
           </button>
         </div>
       )}
@@ -917,6 +914,16 @@ export function SiswaPage() {
             </button>
           </div>
         ))
+      )}
+
+      {showKartuQr && students.length > 0 && (
+        <KartuQrSheet
+          siswa={students}
+          namaKelas={formatKelasLabel((selectedKelas || activeClassroom)?.nama ?? "")}
+          sibuk={generatingQr}
+          onCetak={handleCetakQr}
+          onClose={() => setShowKartuQr(false)}
+        />
       )}
 
       {/* Modal Tambah */}

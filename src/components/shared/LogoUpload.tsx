@@ -131,7 +131,7 @@ export function LogoUpload({ editable = false }: LogoUploadProps) {
           {isCustomLogo ? (
             <>
               <div className="text-[var(--text)] font-semibold mb-1">Logo Custom</div>
-              <div>Logo ini akan muncul di header & laporan PDF</div>
+              <div>Logo ini akan muncul di header, kartu QR & laporan PDF</div>
             </>
           ) : (
             <>
