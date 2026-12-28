@@ -19,8 +19,8 @@ export const STATUS_COLOR: Record<AttendanceStatus, string> = {
 export const APP_NAME = "Presensi Yuk";
 export const APP_BRAND = "Presensi Yuk";
 
-export const PLUS_PRICE = "Rp15.000/semester";
-export const PRO_PRICE = "Rp27.000/semester";
+export const PLUS_PRICE = "Rp12.000/semester";
+export const PRO_PRICE = "Rp23.000/semester";
 
 export const LICENSE_DURATION_DAYS = 180;
 
