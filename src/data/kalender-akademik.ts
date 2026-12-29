@@ -34,7 +34,7 @@ export function generateDefaultCalendar(
   addLibur("Idul Adha 1447 H", "2026-06-08");
   addLibur("Tahun Baru Islam 1448 H", "2026-06-27");
   addLibur("Hari Kemerdekaan RI", "2026-08-17");
-  addLibur("Maulid Nabi Muhammad SAW", "2026-09-06");
+  addLibur("Maulid Nabi Muhammad SAW", "2026-08-25");
   addLibur("Hari Raya Natal", "2026-12-25");
 
   // Hari libur 2027 sesuai SKB 3 Menteri (Agama 1205, Ketenagakerjaan 3, PANRB 2 Tahun 2026), tanpa cuti bersama.

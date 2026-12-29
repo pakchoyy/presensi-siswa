@@ -63,6 +63,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const sudah = await setupService.sudahSetup();
       if (sudah) {
         await setupService.pulihkanLiburBawaan().catch((e) => console.error("Pulihkan libur gagal:", e));
+        await setupService.betulkanMaulid2026().catch((e) => console.error("Betulkan Maulid 2026 gagal:", e));
         await setupService.lengkapiLibur2027().catch((e) => console.error("Lengkapi libur 2027 gagal:", e));
         const [school, teacher, classrooms] = await Promise.all([
           schoolRepo.get(),

@@ -8,7 +8,7 @@ import { studentRepo } from "@/repositories/dexie/student.repo";
 import { db } from "@/repositories/dexie/db";
 import { tombstoneRepo } from "@/repositories/dexie/tombstone.repo";
 import { generateDefaultCalendar } from "@/data/kalender-akademik";
-import { Tier, Jenjang, CalendarEntryType } from "@/types/enums";
+import { Tier, Jenjang, CalendarEntryType, CalendarSource } from "@/types/enums";
 import type { School, Teacher, AcademicYear, Classroom, Student } from "@/types/entities";
 import { timestamp, generateId, semesterDari, todayStr } from "@/lib/utils";
 
@@ -126,6 +126,14 @@ export const setupService = {
       await db.calendarEntries.delete(e.id);
       await tombstoneRepo.add("calendarEntries", e.id);
     }
+  },
+
+  /** Maulid 2026 bawaan dulu tertulis 6 September; resminya 25 Agustus (SKB 3 Menteri). */
+  async betulkanMaulid2026(): Promise<void> {
+    await db.calendarEntries
+      .where("tanggal").equals("2026-09-06")
+      .filter((e) => e.sumber === CalendarSource.BAWAAN)
+      .modify({ tanggal: "2026-08-25", diubahPada: timestamp() });
   },
 
   /** Pengguna lama baru punya 1 Januari 2027. Tambahkan libur 2027 yang tanggalnya belum ditandai libur. */
