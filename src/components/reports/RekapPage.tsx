@@ -7,7 +7,7 @@ import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
 import type { Student, Classroom } from "@/types/entities";
 import { PageName } from "@/types/enums";
 import { STATUS_COLOR } from "@/lib/constants";
-import { todayStr, formatTanggalPendek } from "@/lib/utils";
+import { todayStr, tahunAwalAjaran, formatTanggalPendek } from "@/lib/utils";
 import { Filter, Table, FileText, FileSpreadsheet, Lock, Users, AlertTriangle, Send, MessageCircle } from "lucide-react";
 import { PilihKelas, warnaKelas } from "@/components/shared/PilihKelas";
 import { isKelasLocked } from "@/lib/features";
@@ -47,8 +47,8 @@ export function RekapPage() {
   const [exporting, setExporting] = useState<"pdf" | "excel" | null>(null);
   const [attention, setAttention] = useState<AttentionItem[]>([]);
   const [highlightId, setHighlightId] = useState<number | null>(null);
-  const [taStart, setTaStart] = useState(`${new Date().getFullYear()}-07-01`);
-  const [taEnd, setTaEnd] = useState(`${new Date().getFullYear() + 1}-06-30`);
+  const [taStart, setTaStart] = useState(`${tahunAwalAjaran(todayStr())}-07-01`);
+  const [taEnd, setTaEnd] = useState(`${tahunAwalAjaran(todayStr()) + 1}-06-30`);
 
   useEffect(() => {
     async function loadTA() {
@@ -76,7 +76,7 @@ export function RekapPage() {
         : `${formatTanggalPendek(start)} – ${formatTanggalPendek(end)}`;
       return { start, end, label };
     } else {
-      const year = parseInt(taStart.split("-")[0]);
+      const year = tahunAwalAjaran(taStart);
       let start: string;
       let end: string;
       let label: string;
@@ -241,7 +241,7 @@ export function RekapPage() {
   };
 
   const availableYears: number[] = [];
-  const taStartYear = parseInt(taStart.split("-")[0]);
+  const taStartYear = tahunAwalAjaran(taStart);
   for (let y = taStartYear; y <= taStartYear + 1; y++) {
     if (!availableYears.includes(y)) availableYears.push(y);
   }

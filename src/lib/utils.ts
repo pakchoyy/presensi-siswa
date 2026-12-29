@@ -1,3 +1,4 @@
+import { Semester } from "@/types/enums";
 /** YYYY-MM-DD menurut jam perangkat. Jangan pakai toISOString: itu UTC, jadi sebelum 07.00 WIB masih tanggal kemarin. */
 function tanggalLokal(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -6,6 +7,17 @@ function tanggalLokal(d: Date): string {
 
 export function todayStr(): string {
   return tanggalLokal(new Date());
+}
+
+/** Juli–Desember = Ganjil, Januari–Juni = Genap. Selalu dari tanggal, jadi berganti sendiri. */
+export function semesterDari(tanggal: string): Semester {
+  return Number(tanggal.slice(5, 7)) >= 7 ? Semester.GANJIL : Semester.GENAP;
+}
+
+/** Tahun awal ajaran yang memuat tanggal ini: 2026-10-01 dan 2027-02-01 sama-sama 2026. */
+export function tahunAwalAjaran(tanggal: string): number {
+  const tahun = Number(tanggal.slice(0, 4));
+  return semesterDari(tanggal) === Semester.GANJIL ? tahun : tahun - 1;
 }
 
 export function formatTanggalPendek(iso: string): string {

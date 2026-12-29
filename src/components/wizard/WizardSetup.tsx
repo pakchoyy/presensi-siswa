@@ -6,9 +6,9 @@ import { setupService, type SetupData, type SetupSiswa } from "@/services/setup.
 import { classroomRepo } from "@/repositories/dexie/classroom.repo";
 import { schoolRepo } from "@/repositories/dexie/school.repo";
 import { teacherRepo } from "@/repositories/dexie/teacher.repo";
-import { Jenjang, Semester, HariAktif } from "@/types/enums";
+import { Jenjang, HariAktif } from "@/types/enums";
 import { APP_BRAND } from "@/lib/constants";
-import { inisial, generateId } from "@/lib/utils";
+import { inisial, generateId, semesterDari, tahunAwalAjaran, todayStr } from "@/lib/utils";
 import { School, User, Calendar, Users, Upload, Plus, Check, Clock } from "lucide-react";
 import { ImportExcel } from "@/components/import/ImportExcel";
 import { demoService } from "@/services/demo.service";
@@ -28,8 +28,7 @@ export function WizardSetup() {
   const [jenjang, setJenjang] = useState<Jenjang>(Jenjang.SD);
   const [namaGuru, setNamaGuru] = useState("");
   const [email, setEmail] = useState("");
-  const [tahunAjaran, setTahunAjaran] = useState("2026/2027");
-  const [semester, setSemester] = useState<Semester>(Semester.GANJIL);
+  const [tahunAjaran, setTahunAjaran] = useState(() => { const awal = tahunAwalAjaran(todayStr()); return `${awal}/${awal + 1}`; });
   const [namaKelas, setNamaKelas] = useState("");
   const [siswaList, setSiswaList] = useState<(SetupSiswa & { id: number })[]>([]);
   const [siswaInput, setSiswaInput] = useState("");
@@ -122,7 +121,6 @@ export function WizardSetup() {
       namaGuru: namaGuru.trim(),
       email: email.trim(),
       tahunAjaran: tahunAjaran.trim(),
-      semester,
       namaKelas: namaKelas.trim(),
       siswa: siswaList,
     };
@@ -257,23 +255,8 @@ export function WizardSetup() {
                 className="w-full px-[11px] py-[10px] border-[1.5px] border-[var(--border)] rounded-[9px] text-[0.85rem] text-[var(--text)] bg-[var(--input-bg)] outline-none focus:border-[#0ea5a0] focus:shadow-[0_0_0_3px_rgba(14,165,160,0.12)] font-[inherit]"
               />
             </div>
-            <div>
-              <label className="block text-[0.68rem] font-bold text-[var(--text-light)] mb-[5px] uppercase tracking-[0.4px]">Semester Aktif</label>
-              <div className="grid grid-cols-2 gap-2">
-                {[Semester.GANJIL, Semester.GENAP].map((sem) => (
-                  <button
-                    key={sem}
-                    onClick={() => setSemester(sem)}
-                    className={`py-[14px] px-[6px] rounded-[10px] border-[1.5px] font-bold text-[0.85rem] cursor-pointer ${
-                      semester === sem
-                        ? "border-[#0ea5a0] bg-[rgba(14,165,160,0.1)] text-[#0ea5a0]"
-                        : "border-[var(--border)] bg-[var(--input-bg)]"
-                    }`}
-                  >
-                    {sem}
-                  </button>
-                ))}
-              </div>
+            <div className="text-[0.74rem] text-[var(--text-light)]">
+              Sekarang <b>Semester {semesterDari(todayStr())}</b>. Semester berganti sendiri mengikuti tanggal.
             </div>
           </div>
         )}

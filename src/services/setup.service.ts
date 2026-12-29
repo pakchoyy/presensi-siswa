@@ -8,9 +8,9 @@ import { studentRepo } from "@/repositories/dexie/student.repo";
 import { db } from "@/repositories/dexie/db";
 import { tombstoneRepo } from "@/repositories/dexie/tombstone.repo";
 import { generateDefaultCalendar } from "@/data/kalender-akademik";
-import { Tier, Jenjang, Semester } from "@/types/enums";
+import { Tier, Jenjang, CalendarEntryType } from "@/types/enums";
 import type { School, Teacher, AcademicYear, Classroom, Student } from "@/types/entities";
-import { timestamp, generateId } from "@/lib/utils";
+import { timestamp, generateId, semesterDari, todayStr } from "@/lib/utils";
 
 const ADMIN_EMAILS = ["pulsachoy@gmail.com", "choiruddin2410@gmail.com"];
 
@@ -22,7 +22,6 @@ export interface SetupData {
   namaGuru: string;
   email: string;
   tahunAjaran: string;
-  semester: Semester;
   namaKelas: string;
   siswa: SetupSiswa[];
 }
@@ -81,7 +80,7 @@ export const setupService = {
       label: data.tahunAjaran,
       tanggalMulai: `${startYear}-07-01`,
       tanggalSelesai: `${startYear + 1}-06-30`,
-      semesterAktif: data.semester,
+      semesterAktif: semesterDari(todayStr()),
       guruId: teacher.id,
     };
     await academicYearRepo.save(academicYear);
@@ -127,5 +126,19 @@ export const setupService = {
       await db.calendarEntries.delete(e.id);
       await tombstoneRepo.add("calendarEntries", e.id);
     }
+  },
+
+  /** Pengguna lama baru punya 1 Januari 2027. Tambahkan libur 2027 yang tanggalnya belum ditandai libur. */
+  async lengkapiLibur2027(): Promise<void> {
+    const ta = await academicYearRepo.getActive();
+    if (!ta) return;
+    const ada = await db.calendarEntries
+      .where("tanggal").between("2027-01-01", "2027-12-31", true, true)
+      .filter((e) => e.jenis === CalendarEntryType.HARI_LIBUR)
+      .toArray();
+    const tanggalAda = new Set(ada.map((e) => e.tanggal));
+    const kurang = generateDefaultCalendar(ta.id, ta.label).filter((e) => e.tanggal >= "2027" && !tanggalAda.has(e.tanggal));
+    // diubahPada diisi supaya ikut terkirim ke cloud dan HP lain.
+    if (kurang.length) await db.calendarEntries.bulkPut(kurang.map((e) => ({ ...e, diubahPada: timestamp() })));
   },
 };

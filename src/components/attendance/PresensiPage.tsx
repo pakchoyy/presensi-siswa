@@ -13,7 +13,7 @@ import { StatusSheet } from "./StatusSheet";
 import { RingkasanBar } from "@/components/layout/RingkasanBar";
 import { LaporWali } from "./LaporWali";
 import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
-import { todayStr, isDayActive, recordIdFrom } from "@/lib/utils";
+import { todayStr, semesterDari, tahunAwalAjaran, isDayActive, recordIdFrom } from "@/lib/utils";
 import { Info, ChevronDown, Plus, CalendarRange, Search, X, TrendingUp, QrCode } from "lucide-react";
 const QrScanner = lazy(() => import("./QrScanner").then((m) => ({ default: m.QrScanner })));
 import { isQrActive, isPjjActive, isKelasLocked, QR_MODE_EVENT } from "@/lib/features";
@@ -48,7 +48,7 @@ export function PresensiPage() {
   const [tren, setTren] = useState<{ label: string; p: number; labelPrev: string; pPrev: number; diff: number } | null>(null);
 
   // Academic year
-  const [activeAy, setActiveAy] = useState<{ tanggalMulai: string; tanggalSelesai: string; semesterAktif: string } | null>(null);
+  const [activeAy, setActiveAy] = useState<{ tanggalMulai: string; tanggalSelesai: string } | null>(null);
 
   // Hari libur dari kalender (selain akhir pekan / hari non-aktif)
   const [liburKalender, setLiburKalender] = useState<string | null>(null);
@@ -194,13 +194,14 @@ export function PresensiPage() {
 
   useEffect(() => {
     academicYearRepo.getActive().then((ay) => {
-      if (ay) setActiveAy({ tanggalMulai: ay.tanggalMulai, tanggalSelesai: ay.tanggalSelesai, semesterAktif: ay.semesterAktif });
+      if (ay) setActiveAy({ tanggalMulai: ay.tanggalMulai, tanggalSelesai: ay.tanggalSelesai });
     });
   }, []);
 
-  const getRekapRange = useCallback((start: string, end: string, semester: string) => {
-    const year = parseInt(start.split("-")[0]);
+  const getRekapRange = useCallback((start: string, end: string) => {
+    const year = tahunAwalAjaran(start);
     const today = todayStr();
+    const semester = semesterDari(today);
     let rangeStart = start;
     let rangeEnd = end < today ? end : today;
     if (semester === "Ganjil") {
@@ -225,7 +226,7 @@ export function PresensiPage() {
     if (!ay) { setLoadingRekap(false); return; }
     const today = todayStr();
     const range = semesterOnly
-      ? getRekapRange(ay.tanggalMulai, ay.tanggalSelesai, ay.semesterAktif)
+      ? getRekapRange(ay.tanggalMulai, ay.tanggalSelesai)
       : { start: ay.tanggalMulai, end: ay.tanggalSelesai < today ? ay.tanggalSelesai : today };
     const { rekap, totalHari } = await attendanceService.hitungRekap(activeClassroom.id, range.start, range.end);
     setRekapAjaran(rekap);
@@ -495,7 +496,7 @@ export function PresensiPage() {
               )}
               <span className="flex-1" />
               <span className="text-[var(--text)] truncate">
-                {semesterOnly && activeAy ? `Semester ${activeAy.semesterAktif}` : "Tahun ajaran"}
+                {semesterOnly && activeAy ? `Semester ${semesterDari(todayStr())}` : "Tahun ajaran"}
               </span>
               {loadingRekap ? (
                 <span className="w-4 h-4 border-2 border-[var(--border)] border-t-[#0ea5a0] rounded-full animate-spin" />
@@ -517,7 +518,7 @@ export function PresensiPage() {
                         : "border-[var(--border)] bg-transparent text-[var(--text-light)]"
                     }`}
                   >
-                    Semester {activeAy?.semesterAktif}
+                    Semester {semesterDari(todayStr())}
                   </button>
                   <button
                     onClick={() => { if (semesterOnly) { setSemesterOnly(false); } }}

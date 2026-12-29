@@ -6,9 +6,9 @@ import { studentRepo } from "@/repositories/dexie/student.repo";
 import { attendanceRepo } from "@/repositories/dexie/attendance.repo";
 import { db } from "@/repositories/dexie/db";
 import { generateDefaultCalendar } from "@/data/kalender-akademik";
-import { AttendanceStatus, Jenjang, Semester, Tier } from "@/types/enums";
+import { AttendanceStatus, Jenjang, Tier } from "@/types/enums";
 import type { AttendanceRecord, Student } from "@/types/entities";
-import { timestamp, generateId, recordIdFrom } from "@/lib/utils";
+import { timestamp, generateId, recordIdFrom, semesterDari, todayStr } from "@/lib/utils";
 import { clearLocalData } from "@/lib/local-data";
 
 const DEMO_KEY = "bgy_demo_mode";
@@ -51,7 +51,7 @@ export const demoService = {
       label: tahunAjaran,
       tanggalMulai: `${startYear}-07-01`,
       tanggalSelesai: `${startYear + 1}-06-30`,
-      semesterAktif: today.getMonth() >= 6 ? Semester.GANJIL : Semester.GENAP,
+      semesterAktif: semesterDari(todayStr()),
       guruId: teacherId,
     });
 

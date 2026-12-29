@@ -3,10 +3,9 @@ import { Calendar, PenLine, Plus } from "lucide-react";
 import { AksiForm } from "@/components/shared/Sheet";
 import { useToast } from "@/components/shared/Toast";
 import { useApp } from "@/contexts/AppContext";
-import { generateId } from "@/lib/utils";
+import { formatTanggalPendek, generateId, semesterDari, tahunAwalAjaran, todayStr } from "@/lib/utils";
 import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
 import type { AcademicYear } from "@/types/entities";
-import { Semester } from "@/types/enums";
 import { inputCls, Kartu, Label } from "./ui";
 
 export function PeriodeAjaranCard() {
@@ -37,15 +36,20 @@ export function PeriodeAjaranCard() {
 
   const tambahBaru = async () => {
     if (!teacher || !aktif) return;
-    const [awal, akhir] = aktif.label.split("/");
-    const mulai = parseInt(awal) + 1;
-    const selesai = parseInt(akhir || awal) + 1;
+    const hariIni = todayStr();
+    // Ajaran terbaru langsung jadi yang aktif, jadi jangan dibuat selagi yang lama masih berjalan.
+    if (hariIni <= aktif.tanggalSelesai) {
+      toast(`Ajaran ${aktif.label} masih berjalan sampai ${formatTanggalPendek(aktif.tanggalSelesai)}. Semester berganti sendiri, tidak perlu ajaran baru.`);
+      return;
+    }
+    const mulai = Math.max(tahunAwalAjaran(hariIni), tahunAwalAjaran(aktif.tanggalMulai) + 1);
+    const tanggalMulai = `${mulai}-07-01`;
     const baru: AcademicYear = {
       id: generateId(),
-      label: `${mulai}/${selesai}`,
-      tanggalMulai: `${mulai}-07-01`,
-      tanggalSelesai: `${selesai}-06-30`,
-      semesterAktif: new Date().getMonth() >= 6 ? Semester.GANJIL : Semester.GENAP,
+      label: `${mulai}/${mulai + 1}`,
+      tanggalMulai,
+      tanggalSelesai: `${mulai + 1}-06-30`,
+      semesterAktif: semesterDari(tanggalMulai),
       guruId: teacher.id,
     };
     await academicYearRepo.save(baru);
@@ -81,7 +85,7 @@ export function PeriodeAjaranCard() {
             <dt className="text-[var(--text-light)]">Label:</dt><dd className="font-semibold">{aktif?.label || "-"}</dd>
             <dt className="text-[var(--text-light)]">Mulai:</dt><dd>{aktif?.tanggalMulai || "-"}</dd>
             <dt className="text-[var(--text-light)]">Selesai:</dt><dd>{aktif?.tanggalSelesai || "-"}</dd>
-            <dt className="text-[var(--text-light)]">Semester:</dt><dd className="font-semibold">{aktif?.semesterAktif || "-"}</dd>
+            <dt className="text-[var(--text-light)]">Semester:</dt><dd className="font-semibold">{semesterDari(todayStr())} <span className="font-normal text-[var(--text-light)]">(otomatis)</span></dd>
           </dl>
           <div className="flex gap-2">
             <button onClick={() => aktif && setDraf(aktif)} className={`${tombol} border border-[var(--border)] text-[var(--text)] bg-transparent`}><PenLine size={13} /> Edit</button>
