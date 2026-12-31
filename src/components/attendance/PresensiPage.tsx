@@ -278,6 +278,7 @@ export function PresensiPage() {
   // Hanya status yang benar-benar tersimpan, supaya layar ini selalu sama dengan Rekap.
   const getStatus = (siswaId: number): AttendanceStatus | undefined => records.get(siswaId)?.status;
   const jumlahKosong = students.filter((s) => !records.has(s.id)).length;
+  const adaKosong = jumlahKosong > 0 && !isAbsenMandiri && !diLuarPeriode && !kelasLocked && dataReady && !loading;
 
   const matikanAbsenMandiri = async () => {
     if (!activeClassroom) return;
@@ -623,7 +624,7 @@ export function PresensiPage() {
               <div className="flex items-center gap-2 min-w-0">
                 <Info size={14} className="text-[var(--text-light)] flex-shrink-0" />
                 <span className="text-[0.75rem] text-[var(--text)]">
-                  {isAbsenMandiri ? "Absen Mandiri aktif di kelas ini, jadi hadir tidak terisi otomatis" : "Isi hadir otomatis untuk semua siswa"}
+                  {isAbsenMandiri ? "Absen Mandiri aktif di kelas ini, jadi hadir tidak terisi otomatis" : adaKosong ? <><b>{jumlahKosong} siswa</b> belum diisi</> : "Isi hadir otomatis untuk semua siswa"}
                 </span>
               </div>
               {isAbsenMandiri ? (
@@ -633,6 +634,13 @@ export function PresensiPage() {
                   className="flex-shrink-0 min-h-10 px-3 rounded-[10px] border border-[var(--border)] bg-transparent text-[var(--text)] text-[0.75rem] font-bold cursor-pointer"
                 >
                   Matikan
+                </button>
+              ) : adaKosong ? (
+                <button
+                  onClick={isiHadirKosong}
+                  className="flex-shrink-0 min-h-10 px-4 rounded-[10px] border-none bg-[#0d7a8a] text-white text-[0.78rem] font-bold cursor-pointer"
+                >
+                  Isi Hadir
                 </button>
               ) : (
                 <button
@@ -646,14 +654,6 @@ export function PresensiPage() {
                 </button>
               )}
             </div>
-            {!isAbsenMandiri && !diLuarPeriode && !kelasLocked && dataReady && !loading && jumlahKosong > 0 && (
-              <button
-                onClick={isiHadirKosong}
-                className="w-full min-h-11 mt-3 rounded-[10px] border-none bg-[#0d7a8a] text-white text-[0.8rem] font-bold cursor-pointer"
-              >
-                Isi Hadir untuk yang kosong ({jumlahKosong} siswa)
-              </button>
-            )}
           </div>
         )}
 
