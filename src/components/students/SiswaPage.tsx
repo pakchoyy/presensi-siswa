@@ -14,7 +14,7 @@ import { syncService } from "@/services/sync.service";
 
 import { db } from "@/repositories/dexie/db";
 import type { Student, Classroom } from "@/types/entities";
-import { inisial, generateId, timestamp } from "@/lib/utils";
+import { formatKelasLabel, inisial, generateId, timestamp } from "@/lib/utils";
 import { siswaToImportResult } from "@/services/import.service";
 import type { ImportResult } from "@/services/import.service";
 import { Tier, PageName } from "@/types/enums";
@@ -22,34 +22,6 @@ import { LIMITS, canUse } from "@/lib/features";
 import { AksiForm, Sheet } from "@/components/shared/Sheet";
 import { showConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { UpgradePrompt } from "@/components/pro/UpgradePrompt";
-
-function formatKelasLabel(namaKelas: string): string {
-  if (namaKelas.toLowerCase().startsWith("kelas")) {
-    return namaKelas;
-  }
-  
-  const romawiMap: Record<string, string> = {
-    "7": "VII", "8": "VIII", "9": "IX",
-    "10": "X", "11": "XI", "12": "XII"
-  };
-  
-  const trimmed = namaKelas.trim();
-  
-  if (/^\d+$/.test(trimmed)) {
-    const num = parseInt(trimmed);
-    if (num >= 1 && num <= 6) {
-      return `Kelas ${num}`;
-    } else if (romawiMap[trimmed]) {
-      return `Kelas ${romawiMap[trimmed]}`;
-    }
-  }
-  
-  if (/^(VII|VIII|IX|X|XI|XII)$/i.test(trimmed)) {
-    return `Kelas ${trimmed.toUpperCase()}`;
-  }
-  
-  return `Kelas ${namaKelas}`;
-}
 
 export function SiswaPage() {
   const { activeClassroom, classrooms, teacher, refreshClassrooms, setActiveClassroom, setActivePage, tier: appTier } = useApp();

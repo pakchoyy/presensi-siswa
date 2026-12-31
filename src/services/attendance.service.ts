@@ -68,6 +68,11 @@ export const attendanceService = {
     await attendanceRepo.createSession({ id: sessionIdFrom(kelasId, tanggal), kelasId, tanggal, dibuatPada: now, diubahPada: now });
   },
 
+  /** Kosongkan absen satu hari. Tanggal yang belum tiba dihapus sesinya, jadi berjalan normal saat harinya tiba. */
+  async kosongkanSesi(sesiId: number, tanggal: string): Promise<void> {
+    await attendanceRepo.kosongkanSesi(sesiId, tanggal > todayStr());
+  },
+
   /** Simpan Hadir untuk siswa yang belum punya status di sesi ini. Status yang sudah ada tidak disentuh. */
   async isiHadirKosong(sesiId: number, siswaIds: number[]): Promise<number> {
     const terisi = new Set((await attendanceRepo.getRecords(sesiId)).map((r) => r.siswaId));
@@ -113,7 +118,7 @@ export const attendanceService = {
     return record;
   },
 
-  /** Rekap per siswa dan jumlah hari sekolah pada rentang tanggal (hari libur tidak dihitung). */
+  /** Rekap per siswa dan jumlah hari sekolah pada rentang tanggal (hari libur dan hari tanpa satu pun status tidak dihitung). */
   async hitungRekap(
     kelasId: number,
     startDate: string,
@@ -136,6 +141,6 @@ export const attendanceService = {
       rekap[r.siswaId] ??= { H: 0, S: 0, I: 0, A: 0, T: 0 };
       rekap[r.siswaId][r.status]++;
     }
-    return { rekap, totalHari: efektif.length };
+    return { rekap, totalHari: new Set(records.map((r) => r.sesiId)).size };
   },
 };

@@ -119,6 +119,26 @@ export const attendanceRepo = {
     return result;
   },
 
+  /**
+   * Hapus semua status di satu sesi, dicatat supaya ikut terhapus di cloud dan HP lain.
+   * Sesinya tetap ada (kosong) supaya hari itu tidak terisi Hadir otomatis lagi, kecuali `hapusSesi`.
+   */
+  async kosongkanSesi(sesiId: number, hapusSesi: boolean): Promise<void> {
+    await db.transaction("rw", db.attendanceSessions, db.attendanceRecords, db.tombstones, async () => {
+      const ids = await db.attendanceRecords.where("sesiId").equals(sesiId).primaryKeys();
+      const deletedAt = Date.now();
+      await db.attendanceRecords.bulkDelete(ids);
+      await db.tombstones.bulkAdd(ids.map((localId) => ({ entityType: "attendanceRecords", localId, deletedAt })));
+      if (hapusSesi) {
+        await db.attendanceSessions.delete(sesiId);
+        await db.tombstones.add({ entityType: "attendanceSessions", localId: sesiId, deletedAt });
+      } else {
+        await db.attendanceSessions.update(sesiId, { diubahPada: deletedAt });
+      }
+    });
+    triggerAutoSync();
+  },
+
   async getRecordBySiswa(sesiId: number, siswaId: number): Promise<AttendanceRecord | undefined> {
     if (!sesiId || !siswaId || typeof sesiId !== 'number' || typeof siswaId !== 'number') {
       console.warn('getRecordBySiswa: invalid params', { sesiId, siswaId });

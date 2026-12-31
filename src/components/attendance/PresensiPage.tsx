@@ -9,12 +9,13 @@ import { AttendanceStatus, CalendarEntryType, PageName } from "@/types/enums";
 import { db } from "@/repositories/dexie/db";
 import { DateNavigator } from "./DateNavigator";
 import { StudentRow } from "./StudentRow";
+import { showConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PilihKelas } from "@/components/shared/PilihKelas";
 import { StatusSheet } from "./StatusSheet";
 import { RingkasanBar } from "@/components/layout/RingkasanBar";
 import { LaporWali } from "./LaporWali";
 import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
-import { todayStr, semesterDari, tahunAwalAjaran, isDayActive, recordIdFrom } from "@/lib/utils";
+import { formatTanggalPanjang, formatKelasLabel, todayStr, semesterDari, tahunAwalAjaran, isDayActive, recordIdFrom } from "@/lib/utils";
 import { Info, ChevronDown, Plus, CalendarRange, Search, X, TrendingUp, QrCode } from "lucide-react";
 const QrScanner = lazy(() => import("./QrScanner").then((m) => ({ default: m.QrScanner })));
 import { isQrActive, isPjjActive, isKelasLocked, QR_MODE_EVENT } from "@/lib/features";
@@ -300,6 +301,27 @@ export function PresensiPage() {
       toast(`✅ ${jumlah} siswa diisi Hadir${pesanTambahan}`);
     } catch {
       toast("Gagal mengisi Hadir, coba lagi", "error");
+    }
+  };
+
+  const kosongkanAbsen = async () => {
+    if (!sessionId || !activeClassroom || kelasLocked) return;
+    const jumlah = records.size;
+    const ok = await showConfirmDialog({
+      title: "Kosongkan absen?",
+      message: `Absen ${jumlah} siswa ${formatKelasLabel(activeClassroom.nama)} pada ${formatTanggalPanjang(tanggalAktif)} akan dihapus, termasuk Sakit, Izin, dan catatannya. Tidak bisa dikembalikan.`,
+      confirmText: "Ya, Kosongkan",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await attendanceService.kosongkanSesi(sessionId, tanggalAktif);
+      await loadData(true);
+      loadRekapAjaran();
+      loadTren();
+      toast(`✅ Absen ${jumlah} siswa dikosongkan`);
+    } catch {
+      toast("Gagal mengosongkan absen, coba lagi", "error");
     }
   };
 
@@ -735,6 +757,14 @@ export function PresensiPage() {
                   onClick={() => { if (kelasLocked) { toast("Kelas ini terkunci di paket FREE"); return; } setSelectedStudent(s); }}
                 />
               ))
+            )}
+            {records.size > 0 && !q && !kelasLocked && (
+              <button
+                onClick={kosongkanAbsen}
+                className="block mx-auto mt-2 min-h-11 px-4 border-none bg-transparent text-[var(--text-light)] text-[0.75rem] underline cursor-pointer"
+              >
+                Kosongkan absen tanggal ini
+              </button>
             )}
           </>
         )}

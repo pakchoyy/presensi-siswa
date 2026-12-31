@@ -111,3 +111,31 @@ export function formatRelativeTime(ts: number): string {
   const jam = Math.floor(menit / 60);
   return jam < 24 ? `${jam} jam lalu` : `${Math.floor(jam / 24)} hari lalu`;
 }
+
+export function formatKelasLabel(namaKelas: string): string {
+  if (namaKelas.toLowerCase().startsWith("kelas")) {
+    return namaKelas;
+  }
+  
+  const romawiMap: Record<string, string> = {
+    "7": "VII", "8": "VIII", "9": "IX",
+    "10": "X", "11": "XI", "12": "XII"
+  };
+  
+  const trimmed = namaKelas.trim();
+  
+  if (/^\d+$/.test(trimmed)) {
+    const num = parseInt(trimmed);
+    if (num >= 1 && num <= 6) {
+      return `Kelas ${num}`;
+    } else if (romawiMap[trimmed]) {
+      return `Kelas ${romawiMap[trimmed]}`;
+    }
+  }
+  
+  if (/^(VII|VIII|IX|X|XI|XII)$/i.test(trimmed)) {
+    return `Kelas ${trimmed.toUpperCase()}`;
+  }
+  
+  return `Kelas ${namaKelas}`;
+}
