@@ -16,7 +16,7 @@ import { RingkasanBar } from "@/components/layout/RingkasanBar";
 import { LaporWali } from "./LaporWali";
 import { academicYearRepo } from "@/repositories/dexie/academic-year.repo";
 import { formatTanggalPanjang, formatKelasLabel, todayStr, semesterDari, tahunAwalAjaran, isDayActive, recordIdFrom } from "@/lib/utils";
-import { Info, ChevronDown, Plus, CalendarRange, Search, X, TrendingUp, QrCode } from "lucide-react";
+import { Info, ChevronDown, Plus, CalendarRange, Search, X, TrendingUp, QrCode, Trash2 } from "lucide-react";
 const QrScanner = lazy(() => import("./QrScanner").then((m) => ({ default: m.QrScanner })));
 import { isQrActive, isPjjActive, isKelasLocked, QR_MODE_EVENT } from "@/lib/features";
 import { Lock, AlertTriangle } from "lucide-react";
@@ -721,27 +721,38 @@ export function PresensiPage() {
           </div>
         ) : (
           <>
-            {students.length > 5 && (
-              <div className="bg-[var(--card-bg)] border-[1.5px] border-[#0ea5a0]/40 rounded-xl mb-3 flex items-center gap-2 px-3 shadow-[0_0_0_3px_rgba(14,165,160,0.06)]">
-                <Search size={16} className="text-[#0ea5a0] flex-shrink-0" />
-                <input
-                  type="text"
-                  value={searchSiswa}
-                  onChange={(e) => setSearchSiswa(e.target.value)}
-                  placeholder={`Cari siswa (${students.length} siswa)...`}
-                  className="flex-1 bg-transparent border-none outline-none py-[11px] text-[0.85rem] text-[var(--text)] font-[inherit] min-w-0"
-                />
-                {searchSiswa && (
-                  <button
-                    onClick={() => setSearchSiswa("")}
-                    className="p-1 cursor-pointer bg-transparent border-none flex-shrink-0"
-                    title="Hapus pencarian"
-                  >
-                    <X size={15} className="text-[var(--text-light)]" />
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="flex justify-end gap-2 mb-3 empty:hidden">
+              {students.length > 5 && (
+                <div className="bg-[var(--card-bg)] border-[1.5px] border-[#0ea5a0]/40 rounded-xl flex-1 min-w-0 flex items-center gap-2 px-3 shadow-[0_0_0_3px_rgba(14,165,160,0.06)]">
+                  <Search size={16} className="text-[#0ea5a0] flex-shrink-0" />
+                  <input
+                    type="text"
+                    value={searchSiswa}
+                    onChange={(e) => setSearchSiswa(e.target.value)}
+                    placeholder={`Cari siswa (${students.length} siswa)...`}
+                    className="flex-1 bg-transparent border-none outline-none py-[11px] text-[0.85rem] text-[var(--text)] font-[inherit] min-w-0"
+                  />
+                  {searchSiswa && (
+                    <button
+                      onClick={() => setSearchSiswa("")}
+                      className="p-1 cursor-pointer bg-transparent border-none flex-shrink-0"
+                      title="Hapus pencarian"
+                    >
+                      <X size={15} className="text-[var(--text-light)]" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {records.size > 0 && !kelasLocked && (
+                <button
+                  onClick={kosongkanAbsen}
+                  aria-label="Kosongkan absen tanggal ini"
+                  className="flex-shrink-0 min-h-11 px-3 flex items-center gap-[6px] rounded-xl border-[1.5px] border-[#dc2626]/50 bg-[var(--card-bg)] text-[#dc2626] dark:text-[#f87171] text-[0.78rem] font-bold cursor-pointer"
+                >
+                  <Trash2 size={16} /> Kosongkan
+                </button>
+              )}
+            </div>
             {tampilSiswa.length === 0 ? (
               <div className="text-center py-[20px] text-[var(--text-light)] text-[0.78rem]">
                 Tidak ada siswa yang cocok dengan "{searchSiswa}"
@@ -757,14 +768,6 @@ export function PresensiPage() {
                   onClick={() => { if (kelasLocked) { toast("Kelas ini terkunci di paket FREE"); return; } setSelectedStudent(s); }}
                 />
               ))
-            )}
-            {records.size > 0 && !q && !kelasLocked && (
-              <button
-                onClick={kosongkanAbsen}
-                className="block mx-auto mt-2 min-h-11 px-4 border-none bg-transparent text-[var(--text-light)] text-[0.75rem] underline cursor-pointer"
-              >
-                Kosongkan absen tanggal ini
-              </button>
             )}
           </>
         )}
