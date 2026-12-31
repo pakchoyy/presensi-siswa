@@ -29,15 +29,18 @@ interface Props {
   siswa: Student[];
   namaKelas: string;
   sibuk: boolean;
-  onCetak: (opsi: KartuQrOptions) => void;
+  /** Absen Mandiri kelas ini sudah aktif. */
+  absenMandiri: boolean;
+  onCetak: (opsi: KartuQrOptions, nyalakanAbsenMandiri: boolean) => void;
   onClose: () => void;
 }
 
 /** Atur warna & logo kartu QR dengan pratinjau langsung, lalu buat PDF-nya. */
-export function KartuQrSheet({ siswa, namaKelas, sibuk, onCetak, onClose }: Props) {
+export function KartuQrSheet({ siswa, namaKelas, sibuk, absenMandiri, onCetak, onClose }: Props) {
   const { school } = useApp();
   const [setelan, setSetelan] = useState(bacaSetelan);
   const [gambar, setGambar] = useState("");
+  const [nyalakan, setNyalakan] = useState(false);
   const { warna, pakaiLogo } = setelan;
   const contoh = siswa[0];
   const namaSekolah = school?.nama;
@@ -111,9 +114,24 @@ export function KartuQrSheet({ siswa, namaKelas, sibuk, onCetak, onClose }: Prop
         </div>
       )}
 
+      {!absenMandiri && (
+        <label className="flex items-start justify-between gap-3 mb-4 cursor-pointer">
+          <span>
+            <span className="block text-[0.8rem] font-bold">Bisa discan kamera HP biasa</span>
+            <span className="block text-[0.7rem] text-[var(--text-light)]">Menyalakan Absen Mandiri di kelas ini, jadi hadir tidak lagi terisi otomatis. Tidak perlu kalau scan lewat Mode QR di aplikasi.</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={nyalakan}
+            onChange={(e) => setNyalakan(e.target.checked)}
+            className="w-5 h-5 flex-shrink-0 accent-[#0ea5a0]"
+          />
+        </label>
+      )}
+
       <AksiForm
         onBatal={onClose}
-        onSimpan={() => onCetak({ namaKelas, namaSekolah, logoUrl, warna, baseUrl: window.location.origin })}
+        onSimpan={() => onCetak({ namaKelas, namaSekolah, logoUrl, warna, baseUrl: window.location.origin }, nyalakan)}
         teks={`Buat PDF (${siswa.length})`}
         teksSibuk="Membuat PDF..."
         sibuk={sibuk}

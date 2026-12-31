@@ -538,13 +538,13 @@ export function SiswaPage() {
     }
   };
 
-  const handleCetakQr = async (opsi: KartuQrOptions) => {
+  const handleCetakQr = async (opsi: KartuQrOptions, nyalakanAbsenMandiri: boolean) => {
     const targetKelas = selectedKelas || activeClassroom;
     if (!targetKelas || students.length === 0) { toast("Belum ada siswa"); return; }
     setGeneratingQr(true);
     try {
-      // 1. Auto-enable absen mandiri agar link scan QR aktif
-      if (!targetKelas.allowSiswaAbsenMandiri) {
+      // 1. Link di kartu (scan kamera HP) butuh Absen Mandiri. Hanya dinyalakan kalau guru memilihnya.
+      if (nyalakanAbsenMandiri && !targetKelas.allowSiswaAbsenMandiri) {
         await classroomRepo.save({ ...targetKelas, allowSiswaAbsenMandiri: true, diubahPada: timestamp() });
         if (selectedKelas) setSelectedKelas({ ...targetKelas, allowSiswaAbsenMandiri: true });
         await refreshClassrooms();
@@ -573,7 +573,7 @@ export function SiswaPage() {
       const doc = await generateQrCardsPdf(studentsWithToken, opsi);
       doc.save(`Kartu_QR_${targetKelas.nama}.pdf`);
       setShowKartuQr(false);
-      toast(`✅ ${studentsWithToken.length} kartu QR siap — scan pakai kamera HP langsung buka pilih status`);
+      toast(`✅ ${studentsWithToken.length} kartu QR siap. ${nyalakanAbsenMandiri || targetKelas.allowSiswaAbsenMandiri ? "Bisa discan kamera HP atau Mode QR" : "Scan lewat Mode QR di aplikasi"}`);
     } catch {
       toast("❌ Gagal membuat kartu QR");
     } finally {
@@ -921,6 +921,7 @@ export function SiswaPage() {
           siswa={students}
           namaKelas={formatKelasLabel((selectedKelas || activeClassroom)?.nama ?? "")}
           sibuk={generatingQr}
+          absenMandiri={!!(selectedKelas || activeClassroom)?.allowSiswaAbsenMandiri}
           onCetak={handleCetakQr}
           onClose={() => setShowKartuQr(false)}
         />

@@ -58,6 +58,17 @@ export const attendanceService = {
     return { session, records };
   },
 
+  /** Simpan Hadir untuk siswa yang belum punya status di sesi ini. Status yang sudah ada tidak disentuh. */
+  async isiHadirKosong(sesiId: number, siswaIds: number[]): Promise<number> {
+    const terisi = new Set((await attendanceRepo.getRecords(sesiId)).map((r) => r.siswaId));
+    const kosong = siswaIds.filter((id) => !terisi.has(id));
+    if (kosong.length) {
+      await attendanceRepo.bulkSaveRecords(buildDefaultRecords(sesiId, kosong));
+      await attendanceRepo.updateSessionTimestamp(sesiId);
+    }
+    return kosong.length;
+  },
+
   async ubahStatus(
     sesiId: number,
     siswaId: number,
