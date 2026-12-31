@@ -100,11 +100,6 @@ export function PresensiPage() {
     return () => window.removeEventListener(QR_MODE_EVENT, sync);
   }, []);
   const [tipSeen, setTipSeen] = useState(() => localStorage.getItem("bgy_tip_klik_seen") === "1");
-  const toggleAutoHadir = () => {
-    const next = !autoHadirPref;
-    localStorage.setItem("bgy_auto_hadir", next ? "1" : "0");
-    setAutoHadirPref(next);
-  };
   const dismissTip = () => {
     localStorage.setItem("bgy_tip_klik_seen", "1");
     setTipSeen(true);
@@ -240,7 +235,7 @@ export function PresensiPage() {
 
   /** Tampilan berubah dulu, lalu disimpan. Kalau gagal, status siswa itu dikembalikan. */
   const simpanStatus = async (siswaId: number, status: AttendanceStatus, catatan?: string): Promise<boolean> => {
-    if (!sessionId) return false;
+    if (!sessionId || !activeClassroom) return false;
     const sebelum = records.get(siswaId);
     const baru: AttendanceRecord = {
       // Id deterministik, sama dengan yang dipakai ubahStatus saat disimpan
@@ -253,6 +248,7 @@ export function PresensiPage() {
     };
     setRecords((prev) => new Map(prev).set(siswaId, baru));
     try {
+      await attendanceService.pastikanSesi(activeClassroom.id, tanggalAktif);
       await attendanceService.ubahStatus(sessionId, siswaId, status, catatan);
       return true;
     } catch (error) {
@@ -279,6 +275,8 @@ export function PresensiPage() {
   const getStatus = (siswaId: number): AttendanceStatus | undefined => records.get(siswaId)?.status;
   const jumlahKosong = students.filter((s) => !records.has(s.id)).length;
   const adaKosong = jumlahKosong > 0 && !isAbsenMandiri && !diLuarPeriode && !kelasLocked && dataReady && !loading;
+  // Saklar mati: cukup saklarnya, menyalakannya sudah mengisi yang kosong.
+  const tampilIsiHadir = adaKosong && (autoHadirPref || tanggalAktif > todayStr());
 
   const matikanAbsenMandiri = async () => {
     if (!activeClassroom) return;
@@ -291,17 +289,28 @@ export function PresensiPage() {
     }
   };
 
-  const isiHadirKosong = async () => {
-    if (!sessionId || kelasLocked) return;
+  const isiHadirKosong = async (pesanTambahan = "") => {
+    if (!sessionId || !activeClassroom || kelasLocked) return;
     try {
+      await attendanceService.pastikanSesi(activeClassroom.id, tanggalAktif);
       const jumlah = await attendanceService.isiHadirKosong(sessionId, students.map((s) => s.id));
       await loadData(true);
       loadRekapAjaran();
       loadTren();
-      toast(`✅ ${jumlah} siswa diisi Hadir`);
+      toast(`✅ ${jumlah} siswa diisi Hadir${pesanTambahan}`);
     } catch {
       toast("Gagal mengisi Hadir, coba lagi", "error");
     }
+  };
+
+  /** Jalan pintas saklar di Pengaturan. ON langsung mengisi yang kosong; OFF tidak menghapus apa pun. */
+  const toggleAutoHadir = () => {
+    const next = !autoHadirPref;
+    localStorage.setItem("bgy_auto_hadir", next ? "1" : "0");
+    setAutoHadirPref(next);
+    if (!next) toast("Hari-hari selanjutnya tidak terisi otomatis. Yang sudah terisi tetap aman");
+    else if (adaKosong && tanggalAktif <= todayStr()) isiHadirKosong(". Hari-hari selanjutnya juga terisi otomatis");
+    else toast("Hari-hari selanjutnya akan terisi Hadir otomatis");
   };
 
   const getCatatan = (siswaId: number): string | undefined => records.get(siswaId)?.catatan;
@@ -624,7 +633,12 @@ export function PresensiPage() {
               <div className="flex items-center gap-2 min-w-0">
                 <Info size={14} className="text-[var(--text-light)] flex-shrink-0" />
                 <span className="text-[0.75rem] text-[var(--text)]">
-                  {isAbsenMandiri ? "Absen Mandiri aktif di kelas ini, jadi hadir tidak terisi otomatis" : adaKosong ? <><b>{jumlahKosong} siswa</b> belum diisi</> : "Isi hadir otomatis untuk semua siswa"}
+                  {isAbsenMandiri ? "Absen Mandiri aktif di kelas ini, jadi hadir tidak terisi otomatis" : tampilIsiHadir ? <><b>{jumlahKosong} siswa</b> belum diisi</> : (
+                    <>
+                      Isi hadir otomatis untuk semua siswa
+                      <span className="block text-[0.68rem] text-[var(--text-light)]">Berlaku juga di Pengaturan</span>
+                    </>
+                  )}
                 </span>
               </div>
               {isAbsenMandiri ? (
@@ -635,9 +649,9 @@ export function PresensiPage() {
                 >
                   Matikan
                 </button>
-              ) : adaKosong ? (
+              ) : tampilIsiHadir ? (
                 <button
-                  onClick={isiHadirKosong}
+                  onClick={() => isiHadirKosong()}
                   className="flex-shrink-0 min-h-10 px-4 rounded-[10px] border-none bg-[#0d7a8a] text-white text-[0.78rem] font-bold cursor-pointer"
                 >
                   Isi Hadir

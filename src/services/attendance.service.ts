@@ -3,7 +3,7 @@ import { studentRepo } from "@/repositories/dexie/student.repo";
 import { db } from "@/repositories/dexie/db";
 import type { AttendanceSession, AttendanceRecord } from "@/types/entities";
 import { AttendanceStatus, CalendarEntryType } from "@/types/enums";
-import { timestamp, sessionIdFrom, recordIdFrom } from "@/lib/utils";
+import { timestamp, todayStr, sessionIdFrom, recordIdFrom } from "@/lib/utils";
 
 export const attendanceService = {
   async bukaSesiPresensi(
@@ -27,6 +27,9 @@ export const attendanceService = {
         dibuatPada: now,
         diubahPada: now,
       };
+      // Tanggal yang belum tiba cuma dilihat: jangan simpan apa pun sampai guru mengisi (lihat pastikanSesi).
+      // Kalau sesinya sudah tersimpan kosong, hari itu tidak akan terisi otomatis saat tiba.
+      if (tanggal > todayStr()) return { session, records: [] };
       await attendanceRepo.createSession(session);
 
       const autoHadirGlobal = localStorage.getItem("bgy_auto_hadir") !== "0";
@@ -56,6 +59,13 @@ export const attendanceService = {
     
     const records = await attendanceRepo.getRecords(session.id);
     return { session, records };
+  },
+
+  /** Simpan sesi kelas+tanggal ini kalau belum ada. Panggil sebelum menyimpan status. */
+  async pastikanSesi(kelasId: number, tanggal: string): Promise<void> {
+    if (await attendanceRepo.getSession(kelasId, tanggal)) return;
+    const now = timestamp();
+    await attendanceRepo.createSession({ id: sessionIdFrom(kelasId, tanggal), kelasId, tanggal, dibuatPada: now, diubahPada: now });
   },
 
   /** Simpan Hadir untuk siswa yang belum punya status di sesi ini. Status yang sudah ada tidak disentuh. */
